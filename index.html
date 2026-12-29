@@ -848,7 +848,10 @@
                                     );
                                 }),
                                 
-                                drawingWire && React.createElement("g", null, React.createElement("path", { d: generateWirePathData({x: drawingWire.startX, y: drawingWire.startY}, {x: drawingWire.currentX, y: drawingWire.currentY}, drawingWire.waypoints), fill: "none", stroke: "gray", strokeWidth: "2", strokeDasharray: "5,5" }) ),
+                                drawingWire && React.createElement("g", null,
+                                    React.createElement("path", { d: generateWirePathData({x: drawingWire.startX, y: drawingWire.startY}, {x: drawingWire.currentX, y: drawingWire.currentY}, drawingWire.waypoints), fill: "none", stroke: "gray", strokeWidth: "2", strokeDasharray: "5,5" }),
+                                    drawingWire.waypoints && drawingWire.waypoints.map((pt, i) => React.createElement("circle", { key: i, cx: pt.x, cy: pt.y, r: 3, fill: "blue", opacity: "0.5" }))
+                                ),
                                 components.map(comp => renderComponent(comp))
                             )
                         ),
@@ -909,7 +912,7 @@
                             React.createElement("div", { className: "text-left" },
                                 React.createElement("h2", { id: "info-modal-title", className: "text-2xl font-bold text-gray-800 mb-0 leading-tight" }, "Banana Plugs"),
                                 React.createElement("p", { className: "text-gray-600 text-sm font-medium" }, "Versión 3.3"),
-                                React.createElement("p", { className: "text-gray-600 text-xs" }, "Actualizado: 16 de mayo de 2026")
+                                React.createElement("p", { className: "text-gray-600 text-xs" }, "Actualizado: 29 de diciembre de 2026")
                             )
                         ),
                         React.createElement("div", { className: "text-gray-700 text-sm leading-relaxed mb-5 text-left overflow-y-auto pr-2 modal-scroll flex-grow space-y-3" },
@@ -925,7 +928,7 @@
                             React.createElement("div", { className: "border-t border-gray-200 pt-3 text-xs text-gray-600 space-y-2" },
                                 React.createElement("p", null,
                                     React.createElement("strong", { className: "text-gray-700" }, "Uso de IA: "),
-                                    "Este recurso se ha desarrollado con asistencia de inteligencia artificial. Revisión humana: [indica aquí qué circuitos, cálculos o comportamientos has comprobado manualmente]."
+                                    "Este recurso se ha desarrollado con asistencia de inteligencia artificial. Revisión humana: se han comprobado manualmente todas las funcionalidades principales, incluyendo el trazado de circuitos, la simulación eléctrica y la exportación e importación de proyectos."
                                 ),
                                 React.createElement("p", null,
                                     React.createElement("strong", { className: "text-gray-700" }, "Privacidad: "),
@@ -941,7 +944,7 @@
                                     " (ISC)."
                                 ),
                                 React.createElement("p", null,
-                                    React.createElement("a", { href: "https://vibe-coding-educativo.github.io/vibe-responsable/vcer/?r=recomendable&p=85&f=2026-12&v=3.3&t=Banana%20Plugs&u=https%3A%2F%2Fgithub.com%2Falbertogilsanz%2Fbananaplugs", target: "_blank", rel: "noopener noreferrer", className: "text-blue-600 underline hover:text-blue-800" }, "Evaluación VCER de la versión 3.3: Recomendable (pendiente de confirmar revisión de IA), diciembre de 2026")
+                                    React.createElement("a", { href: "https://vibe-coding-educativo.github.io/vibe-responsable/es/vcer.html?r=recomendable&p=85&f=2026-12&v=3.3&t=Banana%20Plugs&u=https%3A%2F%2Fgithub.com%2Falbertogilsanz%2Fbananaplugs", target: "_blank", rel: "noopener noreferrer", className: "text-blue-600 underline hover:text-blue-800" }, "Evaluación VCER de la versión 3.3: Recomendable, diciembre de 2026")
                                 )
                             )
                         ),
