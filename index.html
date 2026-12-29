@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Banana Plugs 3.3</title>
+    <title>Banana Plugs 3.4</title>
     <!-- Tailwind CSS (externo: requiere conexión a internet) -->
     <script src="https://cdn.tailwindcss.com"></script>
     
@@ -315,6 +315,7 @@
         function App() {
             const [projectName, setProjectName] = useState(() => FUNNY_NAMES[Math.floor(Math.random() * FUNNY_NAMES.length)]);
             const fileInputRef = useRef(null);
+            const hasMovedRef = useRef(false);
 
             const [components, setComponents] = useState([]);
             const [wires, setWires] = useState([]);
@@ -345,7 +346,7 @@
 
             // --- IMPORT/EXPORT PROYECTOS ---
             const handleExportJSON = () => {
-                const data = { version: "3.3", timestamp: new Date().toISOString(), projectName, components, wires };
+                const data = { version: "3.4", timestamp: new Date().toISOString(), projectName, components, wires };
                 const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
                 const url = URL.createObjectURL(blob); const link = document.createElement('a');
                 link.href = url; link.download = `${projectName || 'sin_titulo'}.json`;
@@ -480,6 +481,20 @@
                 }
             }, [compVoltages, components]);
 
+            useEffect(() => {
+                return () => {
+                    if (oscillatorRef.current) {
+                        oscillatorRef.current.stop();
+                        oscillatorRef.current.disconnect();
+                        oscillatorRef.current = null;
+                    }
+                    if (gainNodeRef.current) {
+                        gainNodeRef.current.disconnect();
+                        gainNodeRef.current = null;
+                    }
+                };
+            }, []);
+
             const updateCircuit = (newComponents, newWires) => {
                 const newHistory = history.slice(0, currentStep + 1); newHistory.push({ components: newComponents, wires: newWires });
                 setHistory(newHistory); setCurrentStep(newHistory.length - 1); setComponents(newComponents); setWires(newWires);
@@ -490,12 +505,29 @@
 
             const updateWireColor = (id, color) => { const newWires = wires.map(w => w.id === id ? { ...w, color } : w); updateCircuit(components, newWires); };
 
+            const removeComponent = (id) => { updateCircuit(components.filter(c => c.id !== id), wires.filter(w => w.startCompId !== id && w.endCompId !== id)); if (selectedCompId === id) setSelectedCompId(null); };
+            const removeWire = (id) => { updateCircuit(components, wires.filter(w => w.id !== id)); if (selectedWireId === id) setSelectedWireId(null); };
+            const rotateComponent = (e, compId) => {
+                if (e) e.stopPropagation();
+                const newComps = components.map(c => {
+                    if (c.id !== compId) return c;
+                    const newRotation = (c.rotation + 90) % 360; const template = CATALOG.find(t => t.type === c.type); const isVertical = newRotation === 90 || newRotation === 270;
+                    return { ...c, rotation: newRotation, width: isVertical ? template.h : template.w, height: isVertical ? template.w : template.h };
+                }); updateCircuit(newComps, wires);
+            };
+
             useEffect(() => {
                 const handleKeyDown = (e) => {
-                    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+                    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
                     if (e.key === 'Escape') { setDrawingWire(null); setSelectedCompId(null); setSelectedWireId(null); setShowInfoModal(false); }
                     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
                     if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); redo(); }
+                    if ((e.key === 'r' || e.key === 'R') && selectedCompId) { e.preventDefault(); rotateComponent(null, selectedCompId); }
+                    if ((e.key === 'Delete' || e.key === 'Backspace') && (selectedCompId || selectedWireId)) {
+                        e.preventDefault();
+                        if (selectedCompId) removeComponent(selectedCompId);
+                        else if (selectedWireId) removeWire(selectedWireId);
+                    }
                     if (selectedWireId && e.key >= '0' && e.key <= '8') {
                         e.preventDefault();
                         const colorIndex = parseInt(e.key, 10);
@@ -503,7 +535,7 @@
                     }
                 };
                 window.addEventListener('keydown', handleKeyDown); return () => window.removeEventListener('keydown', handleKeyDown);
-            }, [currentStep, history, selectedWireId, wires, components]);
+            }, [currentStep, history, selectedCompId, selectedWireId, wires, components]);
 
             const handleZoomIn = () => setZoom(z => Math.min(2, z + 0.25));
             const handleZoomOut = () => setZoom(z => Math.max(0.25, z - 0.25));
@@ -564,7 +596,7 @@
                 while(change && loops < 50) {
                     change = false; loops++;
                     batteries.forEach(bat => {
-                        const nPos = terminalToNet.get(getTermKey(bat.id, 't1')); const nNeg = terminalToNet.get(getTermKey(bat.id, 't2')); const v = bat.properties.voltage || 9;
+                        const nPos = terminalToNet.get(getTermKey(bat.id, 't1')); const nNeg = terminalToNet.get(getTermKey(bat.id, 't2')); const v = parseFloat(bat.properties.voltage) || 0;
                         if (fixedNets.has(nNeg) && !fixedNets.has(nPos) && netVoltages[nNeg] !== null) { netVoltages[nPos] = netVoltages[nNeg] + v; fixedNets.add(nPos); change = true; }
                         else if (fixedNets.has(nPos) && !fixedNets.has(nNeg) && netVoltages[nPos] !== null) { netVoltages[nNeg] = netVoltages[nPos] - v; fixedNets.add(nNeg); change = true; }
                     });
@@ -594,7 +626,7 @@
                                     if (netId === nC && nA !== undefined && netVoltages[nA] !== null) { num += (netVoltages[nA] - vF)/rL; den += 1/rL; }
                                 }
                             } else if ([COMP_TYPES.BULB, COMP_TYPES.BUZZER, COMP_TYPES.MOTOR_DC, COMP_TYPES.RESISTOR, COMP_TYPES.AMMETER, COMP_TYPES.VOLTMETER].includes(c.type)) {
-                                const r = Math.max(0.001, (c.properties.resistance * (c.properties.unit||1)) || 10);
+                                const r = Math.max(0.001, c.properties.resistance || 10);
                                 const n1 = terminalToNet.get(getTermKey(c.id, 't1')); const n2 = terminalToNet.get(getTermKey(c.id, 't2'));
                                 if (netId === n1 && n2 !== undefined && netVoltages[n2] !== null) { num += netVoltages[n2]/r; den += 1/r; }
                                 if (netId === n2 && n1 !== undefined && netVoltages[n1] !== null) { num += netVoltages[n1]/r; den += 1/r; }
@@ -636,8 +668,12 @@
             const updateComponentProperty = (id, key, value) => { const newComps = components.map(c => c.id === id ? { ...c, properties: { ...c.properties, [key]: value } } : c); updateCircuit(newComps, wires); };
             const updateComponentProperties = (id, props) => { const newComps = components.map(c => c.id === id ? { ...c, properties: { ...c.properties, ...props } } : c); updateCircuit(newComps, wires); };
             
-            const deleteComponent = () => { updateCircuit([], []); setSelectedCompId(null); setDrawingWire(null); setSelectedWireId(null); };
-            const removeWire = (id) => { updateCircuit(components, wires.filter(w => w.id !== id)); if (selectedWireId === id) setSelectedWireId(null); };
+            const clearCanvas = () => {
+                if (components.length === 0 && wires.length === 0) return;
+                if (window.confirm("¿Seguro que quieres borrar todo el lienzo?")) {
+                    updateCircuit([], []); setSelectedCompId(null); setDrawingWire(null); setSelectedWireId(null);
+                }
+            };
 
             const handleDragStart = (e, type) => { e.dataTransfer.setData('componentType', type); };
             const handleDragOver = (e) => { e.preventDefault(); };
@@ -654,14 +690,13 @@
                 const newComp = { id: generateId(), type: type, x: 100, y: 100, rotation: 0, state: false, width: template.w, height: template.h, properties: { ...template.properties, alias: `${prefix}${count}` } };
                 updateCircuit([...components, newComp], wires); setSelectedCompId(newComp.id); setSelectedWireId(null);
             };
-            const removeComponent = (id) => { updateCircuit(components.filter(c => c.id !== id), wires.filter(w => w.startCompId !== id && w.endCompId !== id)); if (selectedCompId === id) setSelectedCompId(null); };
 
             const handleWireClick = (e, id) => { e.stopPropagation(); if (drawingWire) return; setSelectedCompId(null); setSelectedWireId(id); };
             const handleMouseDownComp = (e, comp) => {
                 e.stopPropagation(); if (drawingWire) return;
                 setSelectedCompId(comp.id); setSelectedWireId(null);
-                if (comp.type === COMP_TYPES.PUSH_NO || comp.type === COMP_TYPES.PUSH_NC) { const newComps = components.map(c => c.id === comp.id ? { ...c, state: true } : c); updateCircuit(newComps, wires); }
-                const pos = getWorldPosition(e.clientX, e.clientY); setDraggingComp(comp.id); setDragOffset({ x: pos.x - comp.x, y: pos.y - comp.y });
+                if (comp.type === COMP_TYPES.PUSH_NO || comp.type === COMP_TYPES.PUSH_NC) { setComponents(prev => prev.map(c => c.id === comp.id ? { ...c, state: true } : c)); }
+                const pos = getWorldPosition(e.clientX, e.clientY); hasMovedRef.current = false; setDraggingComp(comp.id); setDragOffset({ x: pos.x - comp.x, y: pos.y - comp.y });
             };
             
             const handleMouseDownBg = (e) => {
@@ -676,16 +711,8 @@
                 setIsPanning(true); setPanStart({ x: e.clientX, y: e.clientY }); setSelectedCompId(null); setSelectedWireId(null);
             };
             
-            const handleMouseUpComp = (e, comp) => { if (comp.type === COMP_TYPES.PUSH_NO || comp.type === COMP_TYPES.PUSH_NC) { const newComps = components.map(c => c.id === comp.id ? { ...c, state: false } : c); updateCircuit(newComps, wires); } };
+            const handleMouseUpComp = (e, comp) => { if (comp.type === COMP_TYPES.PUSH_NO || comp.type === COMP_TYPES.PUSH_NC) { setComponents(prev => prev.map(c => c.id === comp.id ? { ...c, state: false } : c)); } };
             const handleClickSwitch = (e, comp) => { e.stopPropagation(); if (drawingWire) return; if ([COMP_TYPES.SWITCH, COMP_TYPES.TOGGLE_SWITCH, COMP_TYPES.DOUBLE_TOGGLE_SWITCH, COMP_TYPES.CROSSOVER].includes(comp.type)) { const newComps = components.map(c => c.id === comp.id ? { ...c, state: !c.state } : c); updateCircuit(newComps, wires); } };
-            const rotateComponent = (e, compId) => {
-                e.stopPropagation();
-                const newComps = components.map(c => {
-                    if (c.id !== compId) return c;
-                    const newRotation = (c.rotation + 90) % 360; const template = CATALOG.find(t => t.type === c.type); const isVertical = newRotation === 90 || newRotation === 270;
-                    return { ...c, rotation: newRotation, width: isVertical ? template.h : template.w, height: isVertical ? template.w : template.h };
-                }); updateCircuit(newComps, wires);
-            };
             
             const handleMouseDownTerminal = (e, compId, termId) => {
                 e.stopPropagation(); setSelectedCompId(null); setSelectedWireId(null);
@@ -699,13 +726,23 @@
                 }
             };
             const handleMouseUp = (e) => {
-                if (draggingComp) { const newHistory = history.slice(0, currentStep + 1); newHistory.push({ components: components, wires: wires }); setHistory(newHistory); setCurrentStep(newHistory.length - 1); }
-                setDraggingComp(null); setIsPanning(false);
+                if (draggingComp && hasMovedRef.current) { const newHistory = history.slice(0, currentStep + 1); newHistory.push({ components: components, wires: wires }); setHistory(newHistory); setCurrentStep(newHistory.length - 1); }
+                hasMovedRef.current = false; setDraggingComp(null); setIsPanning(false);
             };
             const handleMouseMove = (e) => {
                 if (isPanning) { const dx = e.clientX - panStart.x; const dy = e.clientY - panStart.y; setPan(prev => ({ x: prev.x + dx, y: prev.y + dy })); setPanStart({ x: e.clientX, y: e.clientY }); return; }
                 const pos = getWorldPosition(e.clientX, e.clientY);
-                if (draggingComp) setComponents(prev => prev.map(c => { if (c.id === draggingComp) return { ...c, x: snapToGrid(pos.x - dragOffset.x), y: snapToGrid(pos.y - dragOffset.y) }; return c; }));
+                if (draggingComp) {
+                    const newX = snapToGrid(pos.x - dragOffset.x);
+                    const newY = snapToGrid(pos.y - dragOffset.y);
+                    setComponents(prev => prev.map(c => {
+                        if (c.id === draggingComp) {
+                            if (c.x !== newX || c.y !== newY) hasMovedRef.current = true;
+                            return { ...c, x: newX, y: newY };
+                        }
+                        return c;
+                    }));
+                }
                 if (drawingWire) setDrawingWire(prev => ({ ...prev, currentX: pos.x, currentY: pos.y }));
             };
 
@@ -778,7 +815,7 @@
                         React.createElement("button", { onClick: undo, title: "Deshacer (Ctrl+Z)", "aria-label": "Deshacer", disabled: currentStep === 0, className: `p-2 rounded hover:bg-gray-100 ${currentStep === 0 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-700'}` }, React.createElement(Undo2, { size: 20 })),
                         React.createElement("button", { onClick: redo, title: "Rehacer (Ctrl+Y)", "aria-label": "Rehacer", disabled: currentStep === history.length - 1, className: `p-2 rounded hover:bg-gray-100 ${currentStep === history.length - 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-700'}` }, React.createElement(Redo2, { size: 20 }))
                     ),
-                    React.createElement("button", { onClick: deleteComponent, className: "p-2 rounded text-red-500 hover:bg-red-50 hover:text-red-700 transition-colors", title: "Borrar todo el lienzo", "aria-label": "Borrar todo el lienzo" }, React.createElement(Trash2, { size: 20 }) ),
+                    React.createElement("button", { onClick: clearCanvas, className: "p-2 rounded text-red-500 hover:bg-red-50 hover:text-red-700 transition-colors", title: "Borrar todo el lienzo", "aria-label": "Borrar todo el lienzo" }, React.createElement(Trash2, { size: 20 }) ),
                     React.createElement("div", { className: "flex-grow" }),
                     React.createElement("div", { className: "flex items-center gap-1 pl-3 border-l border-gray-300" },
                          React.createElement("button", { onClick: handleZoomOut, title: "Alejar zoom", "aria-label": "Alejar zoom", className: "p-2 hover:bg-gray-100 rounded text-gray-700" }, React.createElement(ZoomOut, { size: 20 })),
@@ -794,7 +831,7 @@
                             CATALOG.map(item => {
                                 const vbW = item.w * SNAP; const vbH = item.h * SNAP;
                                 return React.createElement("button", { key: item.type, draggable: "true", "aria-label": `Añadir ${item.label}`, onDragStart: (e) => handleDragStart(e, item.type), onClick: () => addComponent(item.type), className: "flex flex-col items-center justify-center py-1 px-0.5 rounded hover:bg-blue-50 border border-transparent hover:border-blue-200 transition-colors group cursor-grab active:cursor-grabbing w-full" },
-                                    React.createElement("div", { className: "w-10 h-8 flex items-center justify-center mb-0 relative pointer-events-none" }, React.createElement("svg", { viewBox: `0 0 ${vbW} ${vbH}`, width: "100%", height: "100%", className: "pointer-events-none", "aria-hidden": "true" }, React.createElement(SymbolRenderer, { type: item.type, state: false, isLit: false, properties: item.properties || { voltage: 9 }, isIcon: true }) )),
+                                    React.createElement("div", { className: "w-10 h-8 flex items-center justify-center mb-0 relative pointer-events-none" }, React.createElement("svg", { viewBox: `0 0 ${vbW} ${vbH}`, width: "100%", height: "100%", className: "pointer-events-none", "aria-hidden": "true" }, React.createElement(SymbolRenderer, { type: item.type, state: false, properties: item.properties || { voltage: 9 }, isIcon: true }) )),
                                     React.createElement("span", { className: "text-[9px] text-gray-700 font-medium group-hover:text-blue-700 text-center leading-tight" }, item.label)
                                 );
                             })
@@ -872,7 +909,7 @@
                                     React.createElement(React.Fragment, null,
                                         React.createElement("div", { className: "flex items-center justify-between mb-2" }, React.createElement("span", { className: "text-sm" }, "Alias:"), React.createElement("input", { type: "text", maxLength: 6, value: selectedComponent.properties.alias || '', "aria-label": "Alias del componente", onChange: (e) => updateComponentProperty(selectedComponent.id, 'alias', e.target.value), className: "border rounded p-1 text-sm w-20 text-right" }) ),
                                         selectedComponent.type === COMP_TYPES.BATTERY ? (
-                                            React.createElement("div", null, React.createElement("input", { type: "range", min: "0", max: "48", step: "0.1", value: selectedComponent.properties.voltage, "aria-label": "Voltaje de la fuente", onChange: (e) => updateComponentProperty(selectedComponent.id, 'voltage', e.target.value), className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" }), React.createElement("div", { className: "flex justify-between text-xs text-gray-600 px-1 mt-1" }, React.createElement("span", null, "0V"), React.createElement("input", { type: "number", min: "0", max: "48", step: "0.1", value: selectedComponent.properties.voltage, "aria-label": "Valor numérico de voltaje", onChange: (e) => updateComponentProperty(selectedComponent.id, 'voltage', e.target.value), className: "w-16 p-0.5 border rounded text-xs text-center" }), React.createElement("span", null, "48V")) )
+                                            React.createElement("div", null, React.createElement("input", { type: "range", min: "0", max: "48", step: "0.1", value: selectedComponent.properties.voltage, "aria-label": "Voltaje de la fuente", onChange: (e) => updateComponentProperty(selectedComponent.id, 'voltage', parseFloat(e.target.value) || 0), className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" }), React.createElement("div", { className: "flex justify-between text-xs text-gray-600 px-1 mt-1" }, React.createElement("span", null, "0V"), React.createElement("input", { type: "number", min: "0", max: "48", step: "0.1", value: selectedComponent.properties.voltage, "aria-label": "Valor numérico de voltaje", onChange: (e) => updateComponentProperty(selectedComponent.id, 'voltage', parseFloat(e.target.value) || 0), className: "w-16 p-0.5 border rounded text-xs text-center" }), React.createElement("span", null, "48V")) )
                                         ) : selectedComponent.type === COMP_TYPES.LED ? (
                                             React.createElement("div", { className: "flex items-center justify-between mb-2" }, React.createElement("span", { className: "text-sm" }, "Color:"), React.createElement("select", { value: selectedComponent.properties.color || 'red', "aria-label": "Color del LED", onChange: (e) => updateComponentProperty(selectedComponent.id, 'color', e.target.value), className: "border rounded p-1 text-sm" }, Object.keys(LED_COLORS).map(key => React.createElement("option", { key: key, value: key }, LED_COLORS[key].label))) )
                                         ) : (selectedComponent.type === COMP_TYPES.RESISTOR || selectedComponent.type === COMP_TYPES.POTENTIOMETER || selectedComponent.type === COMP_TYPES.BULB) ? (
@@ -911,7 +948,7 @@
                             React.createElement("div", { className: "p-3 bg-yellow-50 rounded-full" }, React.createElement(Banana, { size: 32, className: "text-yellow-600 fill-yellow-400", "aria-hidden": "true" }) ),
                             React.createElement("div", { className: "text-left" },
                                 React.createElement("h2", { id: "info-modal-title", className: "text-2xl font-bold text-gray-800 mb-0 leading-tight" }, "Banana Plugs"),
-                                React.createElement("p", { className: "text-gray-600 text-sm font-medium" }, "Versión 3.3"),
+                                React.createElement("p", { className: "text-gray-600 text-sm font-medium" }, "Versión 3.4"),
                                 React.createElement("p", { className: "text-gray-600 text-xs" }, "Actualizado: 29 de diciembre de 2026")
                             )
                         ),
