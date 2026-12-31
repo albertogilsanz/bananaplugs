@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Banana Plugs v4.0</title>
-    <!-- Tailwind CSS (externo: requiere conexión a internet) -->
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     
-    <!-- Import Map para cargar React y Lucide directamente desde CDN (externos: requieren conexión) -->
+    <!-- Import Map para cargar React y Lucide directamente desde CDN -->
     <script type="importmap">
     {
         "imports": {
@@ -30,10 +30,16 @@
             from { stroke-dashoffset: 16; }
             to { stroke-dashoffset: 0; }
         }
+        @keyframes current-flow-rev {
+            from { stroke-dashoffset: 0; }
+            to { stroke-dashoffset: 16; }
+        }
         .current-flow-anim {
             animation: current-flow 0.6s linear infinite;
         }
-        /* Estilos de scrollbar personalizados para el modal de información */
+        .current-flow-anim-rev {
+            animation: current-flow-rev 0.6s linear infinite;
+        }
         .modal-scroll::-webkit-scrollbar {
             width: 8px;
         }
@@ -56,7 +62,7 @@
     <script type="module">
         import React, { useState, useRef, useEffect } from 'react';
         import { createRoot } from 'react-dom/client';
-        import { Trash2, RotateCw, Settings, ZoomIn, ZoomOut, Banana, Info, Undo2, Redo2, Maximize, Download, X, Github, Linkedin, Upload, Image as ImageIcon, Zap } from 'lucide-react';
+        import { Trash2, RotateCw, Settings, ZoomIn, ZoomOut, Banana, Info, Undo2, Redo2, Maximize, Download, X, Github, Linkedin, Mail, Upload, Image as ImageIcon, Zap, ChevronDown, ChevronRight } from 'lucide-react';
 
         const FUNNY_NAMES = [
             "Chispas_Locas", "Voltio_Inquieto", "Amperio_Furioso", 
@@ -81,42 +87,24 @@
 
         const GRID_SIZE = 20;
         const SNAP = 20;
-        const ITERATIONS = 100;
+        const ITERATIONS = 200;
 
         const COMP_TYPES = {
             BATTERY: 'battery', FUSE: 'fuse', BULB: 'bulb', RESISTOR: 'resistor', POTENTIOMETER: 'potentiometer',
-            LDR: 'ldr', NTC: 'ntc',
             SWITCH: 'switch', TOGGLE_SWITCH: 'toggle_switch', DOUBLE_TOGGLE_SWITCH: 'double_toggle_switch',
             PUSH_NO: 'push_no', PUSH_NC: 'push_nc', VOLTMETER: 'voltmeter', AMMETER: 'ammeter', 
-            BUZZER: 'buzzer', MOTOR_DC: 'motor_dc', LED: 'led', DIODE: 'diode', CROSSOVER: 'crossover', TEXT: 'text',
+            BUZZER: 'buzzer', MOTOR_DC: 'motor_dc', LED: 'led', DIODE: 'diode', LDR: 'ldr', NTC: 'ntc',
+            CAPACITOR: 'capacitor', NPN: 'npn', CROSSOVER: 'crossover', TEXT: 'text',
         };
 
         const TYPE_PREFIXES = {
             [COMP_TYPES.BATTERY]: 'Vcc', [COMP_TYPES.FUSE]: 'F', [COMP_TYPES.BULB]: 'B', [COMP_TYPES.RESISTOR]: 'R',
-            [COMP_TYPES.POTENTIOMETER]: 'P', [COMP_TYPES.LDR]: 'LDR', [COMP_TYPES.NTC]: 'NTC',
-            [COMP_TYPES.SWITCH]: 'I', [COMP_TYPES.TOGGLE_SWITCH]: 'C', 
+            [COMP_TYPES.POTENTIOMETER]: 'P', [COMP_TYPES.SWITCH]: 'I', [COMP_TYPES.TOGGLE_SWITCH]: 'C', 
             [COMP_TYPES.DOUBLE_TOGGLE_SWITCH]: '2C', [COMP_TYPES.PUSH_NO]: 'PNA', [COMP_TYPES.PUSH_NC]: 'PNC',
             [COMP_TYPES.VOLTMETER]: 'V', [COMP_TYPES.AMMETER]: 'A', [COMP_TYPES.BUZZER]: 'Z',
-            [COMP_TYPES.MOTOR_DC]: 'M', [COMP_TYPES.LED]: 'L', [COMP_TYPES.DIODE]: 'D', [COMP_TYPES.CROSSOVER]: 'CR', [COMP_TYPES.TEXT]: 'T',
-        };
-
-        const calcLdrResistance = (lightPercent) => {
-            const l = Math.max(0, Math.min(100, Number(lightPercent)));
-            return Math.round(100000 * Math.pow(0.001, l / 100));
-        };
-
-        const calcNtcResistance = (tempC) => {
-            const tC = Math.max(0, Math.min(100, Number(tempC)));
-            const tK = tC + 273.15;
-            const t0K = 298.15;
-            const beta = 3950;
-            return Math.round(10000 * Math.exp(beta * (1 / tK - 1 / t0K)));
-        };
-
-        const formatOhms = (ohms) => {
-            if (ohms >= 1000000) return `${(ohms / 1000000).toFixed(2).replace(/\.00$/, '')} MΩ`;
-            if (ohms >= 1000) return `${(ohms / 1000).toFixed(2).replace(/\.?0+$/, '')} kΩ`;
-            return `${Math.round(ohms)} Ω`;
+            [COMP_TYPES.MOTOR_DC]: 'M', [COMP_TYPES.LED]: 'L', [COMP_TYPES.DIODE]: 'D',
+            [COMP_TYPES.LDR]: 'LDR', [COMP_TYPES.NTC]: 'NTC', [COMP_TYPES.CAPACITOR]: 'C', [COMP_TYPES.NPN]: 'Q',
+            [COMP_TYPES.CROSSOVER]: 'CR', [COMP_TYPES.TEXT]: 'T',
         };
 
         const CATALOG = [
@@ -131,12 +119,14 @@
             { type: COMP_TYPES.CROSSOVER, label: 'Llave de Cruce', w: 3, h: 2, terminals: [{ x: 0, y: 0, id: 't1' }, { x: 0, y: 2, id: 't2' }, { x: 3, y: 0, id: 't3' }, { x: 3, y: 2, id: 't4' }] },
             { type: COMP_TYPES.PUSH_NO, label: 'Pulsador NA', w: 3, h: 2, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
             { type: COMP_TYPES.PUSH_NC, label: 'Pulsador NC', w: 3, h: 2, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
-            { type: COMP_TYPES.LED, label: 'LED', w: 3, h: 2, properties: { forwardVoltage: 1.8, maxCurrent: 0.03, resistance: 1, color: 'red', alias: 'LED' }, terminals: [{ x: 0, y: 1, id: 'anode', pol: '+' }, { x: 3, y: 1, id: 'cathode', pol: '-' }] },
+            { type: COMP_TYPES.LED, label: 'LED', w: 3, h: 2, properties: { forwardVoltage: 1.8, maxCurrent: 0.03, resistance: 1, color: 'red', alias: 'L1' }, terminals: [{ x: 0, y: 1, id: 'anode', pol: '+' }, { x: 3, y: 1, id: 'cathode', pol: '-' }] },
             { type: COMP_TYPES.RESISTOR, label: 'Resistencia', w: 3, h: 2, properties: { resistance: 100, unit: 1, alias: 'R1' }, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
-            { type: COMP_TYPES.POTENTIOMETER, label: 'Potenciómetro', w: 3, h: 3, properties: { resistance: 100, unit: 1, position: 0.5 }, terminals: [{ x: 0, y: 2, id: 't1' }, { x: 3, y: 2, id: 't2' }, { x: 1.5, y: 0, id: 'wiper' }] },
+            { type: COMP_TYPES.POTENTIOMETER, label: 'Potenciómetro', w: 3, h: 3, properties: { resistance: 10000, unit: 1, position: 0.5 }, terminals: [{ x: 0, y: 2, id: 't1' }, { x: 3, y: 2, id: 't2' }, { x: 1.5, y: 0, id: 'wiper' }] },
             { type: COMP_TYPES.DIODE, label: 'Diodo', w: 3, h: 2, properties: { forwardVoltage: 0.7, maxCurrent: 1, maxReverseVoltage: 1000, resistance: 0.01, alias: 'D1' }, terminals: [{ x: 0, y: 1, id: 'anode', pol: '+' }, { x: 3, y: 1, id: 'cathode', pol: '-' }] },
-            { type: COMP_TYPES.NTC, label: 'NTC', w: 3, h: 2, properties: { temp: 25, resistance: calcNtcResistance(25), alias: 'NTC1' }, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
-            { type: COMP_TYPES.LDR, label: 'LDR', w: 3, h: 2, properties: { light: 50, resistance: calcLdrResistance(50), alias: 'LDR1' }, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
+            { type: COMP_TYPES.NTC, label: 'NTC', w: 3, h: 2, properties: { temperature: 25, nominalResistance: 10000, resistance: 10000, alias: 'NTC1' }, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
+            { type: COMP_TYPES.LDR, label: 'LDR', w: 3, h: 2, properties: { light: 50, darkResistance: 10000000, resistance: 316228, alias: 'LDR1' }, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
+            { type: COMP_TYPES.CAPACITOR, label: 'Condensador', w: 3, h: 2, properties: { capacitance: 100, alias: 'C1' }, terminals: [{ x: 0, y: 1, id: 't1' }, { x: 3, y: 1, id: 't2' }] },
+            { type: COMP_TYPES.NPN, label: 'NPN (BC547)', w: 3, h: 4, properties: { beta: 100, vbe: 0.7, maxIc: 0.1, alias: 'Q1' }, terminals: [{ x: 0, y: 2, id: 'b' }, { x: 2, y: 0, id: 'c' }, { x: 2, y: 4, id: 'e' }] },
             { type: COMP_TYPES.VOLTMETER, label: 'Voltímetro', w: 3, h: 2, properties: { resistance: 10000000 }, terminals: [{ x: 0, y: 1, id: 't1', pol: '+' }, { x: 3, y: 1, id: 't2', pol: '-' }] },
             { type: COMP_TYPES.AMMETER, label: 'Amperímetro', w: 3, h: 2, properties: { resistance: 0.001 }, terminals: [{ x: 0, y: 1, id: 't1', pol: '+' }, { x: 3, y: 1, id: 't2', pol: '-' }] },
             { type: COMP_TYPES.TEXT, label: 'Texto', w: 4, h: 2, properties: { text: 'Texto', fontSize: 16, color: '#000000' }, terminals: [] },
@@ -144,7 +134,27 @@
 
         const snapToGrid = (val) => Math.round(val / SNAP) * SNAP;
         const generateId = () => Math.random().toString(36).substr(2, 9);
-        
+
+        const calcLdrResistance = (light, darkResistance = 10000000) => {
+            const l = Math.max(0, Math.min(100, light));
+            const rDark = Math.max(100, parseFloat(darkResistance) || 10000000);
+            return Math.round(rDark * Math.pow(0.001, l / 100));
+        };
+        const calcNtcResistance = (temp, nominalResistance = 10000) => {
+            const T = temp + 273.15;
+            const T0 = 25 + 273.15;
+            const B = 3950;
+            const rNom = Math.max(100, parseFloat(nominalResistance) || 10000);
+            return Math.round(rNom * Math.exp(B * (1 / T - 1 / T0)));
+        };
+
+        const formatOhms = (r) => {
+            const val = Number(r) || 0;
+            if (val >= 1000000) return `${(val / 1000000).toFixed(val % 1000000 === 0 ? 0 : 1)} MΩ`;
+            if (val >= 1000) return `${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)} kΩ`;
+            return `${Math.round(val)} Ω`;
+        };
+
         const getResistorLabel = (props) => {
             const unit = props.unit || 1;
             const val = props.resistance / unit;
@@ -185,8 +195,7 @@
             const isLit = brightness > 0.1;
             const bulbColor = brightness > 1.5 ? '#FFFFE0' : '#FFEB3B';
             const glowOpacity = Math.min(brightness, 1);
-            
-            // Lógica progresiva y de avería para zumbador
+
             const isBuzzerBroken = type === COMP_TYPES.BUZZER && absVoltage >= 20;
             const isBuzzing = type === COMP_TYPES.BUZZER && absVoltage >= 2 && !isBuzzerBroken;
             const buzzerIntensity = Math.min(Math.max((absVoltage - 2) / 10, 0), 1);
@@ -201,7 +210,6 @@
                         React.createElement("line", { x1: "35", y1: "20", x2: "60", y2: "20", stroke: color, strokeWidth: strokeWidth })
                     );
                 case COMP_TYPES.FUSE:
-                    // state = true indica que el fusible está fundido
                     return React.createElement("g", null,
                         React.createElement("line", { x1: "0", y1: "20", x2: "15", y2: "20", stroke: color, strokeWidth: strokeWidth }),
                         React.createElement("line", { x1: "45", y1: "20", x2: "60", y2: "20", stroke: color, strokeWidth: strokeWidth }),
@@ -234,29 +242,55 @@
                         React.createElement("line", { x1: "45", y1: "20", x2: "60", y2: "20", stroke: color, strokeWidth: strokeWidth }),
                         React.createElement("rect", { x: "15", y: "12", width: "30", height: "16", fill: "white", stroke: color, strokeWidth: strokeWidth })
                     );
-                case COMP_TYPES.LDR: {
-                    const light = properties?.light !== undefined ? properties.light : 50;
-                    const arrowColor = light > 40 ? '#CA8A04' : color;
+                case COMP_TYPES.LDR:
                     return React.createElement("g", null,
                         React.createElement("line", { x1: "0", y1: "20", x2: "15", y2: "20", stroke: color, strokeWidth: strokeWidth }),
                         React.createElement("line", { x1: "45", y1: "20", x2: "60", y2: "20", stroke: color, strokeWidth: strokeWidth }),
-                        React.createElement("circle", { cx: "30", cy: "20", r: "15.5", fill: "white", stroke: color, strokeWidth: "1.5" }),
-                        React.createElement("rect", { x: "18", y: "14", width: "24", height: "12", fill: "white", stroke: color, strokeWidth: "1.8" }),
-                        React.createElement("g", { stroke: arrowColor, strokeWidth: "1.5" },
-                            React.createElement("line", { x1: "10", y1: "0", x2: "18", y2: "8" }),
-                            React.createElement("line", { x1: "17", y1: "-2", x2: "25", y2: "6" }),
-                            React.createElement("polygon", { points: "19,9 14,8 18,4", fill: arrowColor, stroke: "none" }),
-                            React.createElement("polygon", { points: "26,7 21,6 25,2", fill: arrowColor, stroke: "none" })
+                        React.createElement("rect", { x: "15", y: "12", width: "30", height: "16", fill: "white", stroke: color, strokeWidth: strokeWidth }),
+                        React.createElement("g", { stroke: color, strokeWidth: "1.5" },
+                            React.createElement("line", { x1: "20", y1: "1", x2: "26", y2: "7" }),
+                            React.createElement("polygon", { points: "27,8 22,7 26,3", fill: color, stroke: "none" }),
+                            React.createElement("line", { x1: "29", y1: "1", x2: "35", y2: "7" }),
+                            React.createElement("polygon", { points: "36,8 31,7 35,3", fill: color, stroke: "none" })
                         )
                     );
-                }
                 case COMP_TYPES.NTC:
                     return React.createElement("g", null,
                         React.createElement("line", { x1: "0", y1: "20", x2: "15", y2: "20", stroke: color, strokeWidth: strokeWidth }),
                         React.createElement("line", { x1: "45", y1: "20", x2: "60", y2: "20", stroke: color, strokeWidth: strokeWidth }),
                         React.createElement("rect", { x: "15", y: "12", width: "30", height: "16", fill: "white", stroke: color, strokeWidth: strokeWidth }),
-                        React.createElement("polyline", { points: "16,32 22,32 42,8", fill: "none", stroke: color, strokeWidth: "1.8" }),
-                        React.createElement("text", { x: "42", y: "9", fontSize: "9", fontWeight: "bold", fill: "#0284C7", className: "pointer-events-none select-none" }, "-t°")
+                        React.createElement("polyline", { points: "17,33 22,33 38,7", fill: "none", stroke: color, strokeWidth: "1.5" }),
+                        React.createElement("text", { x: "40", y: "10", fontSize: "8", fontWeight: "bold", fill: color, className: "pointer-events-none select-none" }, "-t°")
+                    );
+                case COMP_TYPES.CAPACITOR:
+                    const capCharge = Math.min(1, Math.abs(voltageDrop) / 9);
+                    return React.createElement("g", null,
+                        React.createElement("line", { x1: "0", y1: "20", x2: "25", y2: "20", stroke: color, strokeWidth: strokeWidth }),
+                        React.createElement("line", { x1: "35", y1: "20", x2: "60", y2: "20", stroke: color, strokeWidth: strokeWidth }),
+                        React.createElement("line", { x1: "25", y1: "7", x2: "25", y2: "33", stroke: color, strokeWidth: "3" }),
+                        React.createElement("line", { x1: "35", y1: "7", x2: "35", y2: "33", stroke: color, strokeWidth: "3" }),
+                        !isIcon && capCharge > 0.02 && React.createElement("rect", {
+                            x: "27", y: 31 - (22 * capCharge), width: "6", height: 22 * capCharge,
+                            fill: "#3B82F6", opacity: "0.75", className: "sim-visible"
+                        })
+                    );
+                case COMP_TYPES.NPN:
+                    const isBrokenNpn = !!state;
+                    const strokeNpn = isBrokenNpn ? "#DC2626" : color;
+                    return React.createElement("g", null,
+                        // Base (izquierda)
+                        React.createElement("line", { x1: "0", y1: "40", x2: "28", y2: "40", stroke: strokeNpn, strokeWidth: strokeWidth }),
+                        React.createElement("line", { x1: "28", y1: "26", x2: "28", y2: "54", stroke: strokeNpn, strokeWidth: "3" }),
+                        // Colector (vertical arriba en x=40)
+                        React.createElement("line", { x1: "28", y1: "34", x2: "40", y2: "24", stroke: strokeNpn, strokeWidth: strokeWidth }),
+                        React.createElement("line", { x1: "40", y1: "24", x2: "40", y2: "0", stroke: strokeNpn, strokeWidth: strokeWidth }),
+                        // Emisor (vertical abajo en x=40, con flecha saliente)
+                        React.createElement("line", { x1: "28", y1: "46", x2: "40", y2: "56", stroke: strokeNpn, strokeWidth: strokeWidth }),
+                        React.createElement("line", { x1: "40", y1: "56", x2: "40", y2: "80", stroke: strokeNpn, strokeWidth: strokeWidth }),
+                        React.createElement("polygon", { points: "40,56 32,54 37,48", fill: strokeNpn }),
+                        isBrokenNpn && React.createElement("g", { transform: "translate(32, 40)", className: "sim-visible" },
+                            React.createElement("polygon", { points: "0,-9 2.5,-2.5 9,-2.5 3.5,2 5.5,9 0,4.5 -5.5,9 -3.5,2 -9,-2.5 -2.5,-2.5", fill: "#EF4444", stroke: "#FCD34D", strokeWidth: "1.5", style: { animation: "pulse-star 0.5s infinite" } })
+                        )
                     );
                 case COMP_TYPES.POTENTIOMETER:
                     const pos = properties.position !== undefined ? properties.position : 0.5;
@@ -279,8 +313,8 @@
                     let ledFill = "#FFFFFF"; 
                     if (!isLedBroken) {
                         if (currentLed <= 0.005) ledFill = "#FFFFFF";
-                        else if (currentLed >= 0.020) ledFill = targetColor;
-                        else ledFill = interpolateColor("#FFFFFF", targetColor, (currentLed - 0.005) / 0.015);
+                        else if (currentLed >= 0.010) ledFill = targetColor;
+                        else ledFill = interpolateColor("#FFFFFF", targetColor, (currentLed - 0.005) / 0.005);
                     } else ledFill = "#333";
 
                     return React.createElement("g", null,
@@ -461,12 +495,12 @@
             
             const [drawingWire, setDrawingWire] = useState(null); 
             const [compVoltages, setCompVoltages] = useState({});
+            const [npnStates, setNpnStates] = useState({});
             const [activeNets, setActiveNets] = useState({});
             const [shortedBatteries, setShortedBatteries] = useState({});
             const [showCurrentFlow, setShowCurrentFlow] = useState(false);
             const [showInfoModal, setShowInfoModal] = useState(false);
-            const [showChangelog, setShowChangelog] = useState(false);
-            const [showClearConfirm, setShowClearConfirm] = useState(false);
+            const [openChangelogVer, setOpenChangelogVer] = useState('4.0');
             const [history, setHistory] = useState([{ components: [], wires: [] }]);
             const [currentStep, setCurrentStep] = useState(0);
 
@@ -480,6 +514,13 @@
             const audioCtxRef = useRef(null);
             const oscillatorRef = useRef(null);
             const gainNodeRef = useRef(null);
+            const capVoltagesRef = useRef({});
+            const componentsRef = useRef(components);
+            const wiresRef = useRef(wires);
+            const solveCircuitRef = useRef(null);
+
+            useEffect(() => { componentsRef.current = components; }, [components]);
+            useEffect(() => { wiresRef.current = wires; }, [wires]);
 
             const selectedComponent = components.find(c => c.id === selectedCompId);
             const selectedWire = wires.find(w => w.id === selectedWireId);
@@ -513,9 +554,12 @@
                             setCurrentStep(0);
                             setSelectedCompId(null);
                             setSelectedWireId(null);
+                            capVoltagesRef.current = {};
+                        } else {
+                            alert("El archivo no tiene el formato correcto.");
                         }
                     } catch (err) {
-                        console.error("Error al leer el archivo JSON.");
+                        alert("Error al leer el archivo JSON.");
                     }
                 };
                 reader.readAsText(file);
@@ -722,8 +766,6 @@
                     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
 
                     const now = ctx.currentTime;
-
-                    // 1. Breve estallido de ruido blanco filtrado (efecto chispa/filamento)
                     const bufferSize = Math.floor(ctx.sampleRate * 0.08);
                     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
                     const data = buffer.getChannelData(0);
@@ -747,7 +789,6 @@
                     noiseGain.connect(ctx.destination);
                     noise.start(now);
 
-                    // 2. Breve "pop" descendente de rotura
                     const osc = ctx.createOscillator();
                     const oscGain = ctx.createGain();
                     osc.type = 'triangle';
@@ -761,9 +802,7 @@
                     oscGain.connect(ctx.destination);
                     osc.start(now);
                     osc.stop(now + 0.08);
-                } catch (e) {
-                    // Si el navegador bloquea el audio sin interacción previa, se ignora silenciosamente
-                }
+                } catch (e) {}
             };
 
             useEffect(() => {
@@ -775,7 +814,6 @@
                 if (activeBuzzers.length > 0) {
                     const maxVoltage = Math.max(...activeBuzzers);
                     const intensity = Math.min(Math.max((maxVoltage - 2) / 10, 0), 1); 
-                    
                     const targetFreq = 300 + (intensity * 300); 
                     const targetGain = 0.02 + (intensity * 0.08); 
 
@@ -905,6 +943,7 @@
                 const cleaned = cleanupJunctions(remainingComps, remainingWires);
                 updateCircuit(cleaned.components, cleaned.wires);
                 if (selectedCompId === id) setSelectedCompId(null);
+                delete capVoltagesRef.current[id];
             };
             const removeWire = (id) => {
                 const remainingWires = wires.filter(w => w.id !== id);
@@ -932,7 +971,6 @@
                         setSelectedCompId(null);
                         setSelectedWireId(null);
                         setShowInfoModal(false);
-                        setShowClearConfirm(false);
                     }
                     if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
                         e.preventDefault();
@@ -982,9 +1020,39 @@
                 return { x: (clientX - rect.left - pan.x) / zoom, y: (clientY - rect.top - pan.y) / zoom };
             };
 
-            useEffect(() => { solveCircuit(); }, [components, wires]);
-            
-            const solveCircuit = () => {
+            useEffect(() => {
+                componentsRef.current = components;
+                wiresRef.current = wires;
+                if (solveCircuitRef.current) solveCircuitRef.current(0);
+            }, [components, wires]);
+
+            useEffect(() => {
+                const hasCapacitor = components.some(c => c.type === COMP_TYPES.CAPACITOR);
+                if (!hasCapacitor) return;
+                const interval = setInterval(() => {
+                    if (solveCircuitRef.current) solveCircuitRef.current(0.05);
+                }, 50);
+                return () => clearInterval(interval);
+            }, [components.some(c => c.type === COMP_TYPES.CAPACITOR)]);
+
+            const solveCircuit = (dt = 0) => {
+                const components = componentsRef.current;
+                const wires = wiresRef.current;
+                const getTermPosLocal = (compId, termId) => {
+                    const comp = components.find(c => c.id === compId);
+                    if (!comp) return { x: 0, y: 0 };
+                    if (comp.type === 'junction') return { x: comp.x, y: comp.y };
+                    const template = CATALOG.find(c => c.type === comp.type);
+                    if (!template) return { x: comp.x, y: comp.y };
+                    const term = template.terminals.find(t => t.id === termId);
+                    if (!term) return { x: comp.x, y: comp.y };
+                    let lx = term.x, ly = term.y;
+                    if (comp.rotation === 90) { lx = template.h - term.y; ly = term.x; } 
+                    else if (comp.rotation === 180) { lx = template.w - term.x; ly = template.h - term.y; } 
+                    else if (comp.rotation === 270) { lx = term.y; ly = template.w - term.x; }
+                    return { x: comp.x + lx * SNAP, y: comp.y + ly * SNAP };
+                };
+
                 const terminalToNet = new Map();
                 let netCounter = 0;
                 const getTermKey = (cId, tId) => `${cId}_${tId}`;
@@ -1042,7 +1110,7 @@
                     const t = CATALOG.find(x => x.type === c.type);
                     if (!t) return;
                     t.terminals.forEach(term => {
-                        const pos = getTerminalPos(c.id, term.id);
+                        const pos = getTermPosLocal(c.id, term.id);
                         const key = `${Math.round(pos.x)},${Math.round(pos.y)}`;
                         if (!posMap.has(key)) posMap.set(key, []);
                         posMap.get(key).push(getTermKey(c.id, term.id));
@@ -1085,6 +1153,7 @@
                     setActiveNets({});
                     setShortedBatteries({});
                     setCompVoltages({});
+                    setNpnStates({});
                     return;
                 }
                 const newShorted = {};
@@ -1130,8 +1199,13 @@
                         }
                     });
                 }
-                
-                for (let iter = 0; iter < ITERATIONS; iter++) {
+
+                const stepDt = dt > 0 ? dt : 0;
+                const hasNpn = components.some(c => c.type === COMP_TYPES.NPN);
+                const damping = hasNpn ? 0.35 : 1;
+                const totalIters = hasNpn ? 800 : ITERATIONS;
+
+                for (let iter = 0; iter < totalIters; iter++) {
                     const nextVoltages = { ...netVoltages };
                     uniqueNets.forEach(netId => {
                         if (fixedNets.has(netId)) return;
@@ -1164,6 +1238,42 @@
                                     if (netId === nA && nC !== undefined && netVoltages[nC] !== null) { num += (netVoltages[nC] + vF) / rL; den += 1 / rL; }
                                     if (netId === nC && nA !== undefined && netVoltages[nA] !== null) { num += (netVoltages[nA] - vF) / rL; den += 1 / rL; }
                                 }
+                            } else if (c.type === COMP_TYPES.CAPACITOR) {
+                                const n1 = terminalToNet.get(getTermKey(c.id, 't1'));
+                                const n2 = terminalToNet.get(getTermKey(c.id, 't2'));
+                                const capF = Math.max(1, c.properties.capacitance || 100) * 1e-6;
+                                const rEq = Math.max(1, 0.05 / capF);
+                                const vPrev = capVoltagesRef.current[c.id] || 0;
+                                if (netId === n1 && n2 !== undefined && netVoltages[n2] !== null) { num += (netVoltages[n2] + vPrev) / rEq; den += 1 / rEq; }
+                                if (netId === n2 && n1 !== undefined && netVoltages[n1] !== null) { num += (netVoltages[n1] - vPrev) / rEq; den += 1 / rEq; }
+                            } else if (c.type === COMP_TYPES.NPN) {
+                                if (c.state) return;
+                                const nB = terminalToNet.get(getTermKey(c.id, 'b'));
+                                const nC = terminalToNet.get(getTermKey(c.id, 'c'));
+                                const nE = terminalToNet.get(getTermKey(c.id, 'e'));
+                                const vB = netVoltages[nB] !== null ? netVoltages[nB] : 0;
+                                const vC = netVoltages[nC] !== null ? netVoltages[nC] : 0;
+                                const vE = netVoltages[nE] !== null ? netVoltages[nE] : 0;
+                                const vF = c.properties.vbe || 0.7;
+                                const beta = c.properties.beta || 100;
+                                const vBE = vB - vE;
+                                const rBE = 5000;
+
+                                // Transición suave (sin salto brusco en vF) para evitar oscilaciones
+                                if (vBE > vF - 0.05) {
+                                    const kOn = Math.min(1, (vBE - (vF - 0.05)) / 0.08);
+                                    const rBeEff = rBE / Math.max(0.05, kOn);
+                                    if (netId === nB && nE !== undefined && netVoltages[nE] !== null) { num += (netVoltages[nE] + vF) / rBeEff; den += 1 / rBeEff; }
+                                    if (netId === nE && nB !== undefined && netVoltages[nB] !== null) { num += (netVoltages[nB] - vF) / rBeEff; den += 1 / rBeEff; }
+
+                                    const iB = Math.max(0, (vBE - vF) / rBE);
+                                    if (iB > 0.00001 && vC > vE + 0.05) {
+                                        const iCDesired = Math.min(2, beta * iB);
+                                        const rCE = Math.max(25, Math.min(1000000, (vC - vE) / Math.max(0.00001, iCDesired)));
+                                        if (netId === nC && nE !== undefined && netVoltages[nE] !== null) { num += (netVoltages[nE] + 0.2) / rCE; den += 1 / rCE; }
+                                        if (netId === nE && nC !== undefined && netVoltages[nC] !== null) { num += (netVoltages[nC] - 0.2) / rCE; den += 1 / rCE; }
+                                    }
+                                }
                             } else if ([COMP_TYPES.BULB, COMP_TYPES.BUZZER, COMP_TYPES.MOTOR_DC, COMP_TYPES.RESISTOR, COMP_TYPES.LDR, COMP_TYPES.NTC, COMP_TYPES.AMMETER, COMP_TYPES.VOLTMETER].includes(c.type)) {
                                 const r = Math.max(0.001, c.properties.resistance || 10);
                                 const n1 = terminalToNet.get(getTermKey(c.id, 't1'));
@@ -1195,26 +1305,71 @@
                                 }
                             }
                         });
-                        if (den > 0) nextVoltages[netId] = num / den;
+                        if (den > 0) {
+                            const targetV = num / den;
+                            const oldV = netVoltages[netId];
+                            nextVoltages[netId] = (oldV === null || damping === 1) ? targetV : (oldV * (1 - damping) + targetV * damping);
+                        }
                     });
                     Object.assign(netVoltages, nextVoltages);
                 }
 
                 uniqueNets.forEach(n => { if (netVoltages[n] === null) netVoltages[n] = 0; });
+
+                if (stepDt > 0) {
+                    components.forEach(c => {
+                        if (c.type === COMP_TYPES.CAPACITOR) {
+                            const n1 = terminalToNet.get(getTermKey(c.id, 't1'));
+                            const n2 = terminalToNet.get(getTermKey(c.id, 't2'));
+                            const vNow = (netVoltages[n1] || 0) - (netVoltages[n2] || 0);
+                            const vPrev = capVoltagesRef.current[c.id] || 0;
+                            capVoltagesRef.current[c.id] = vPrev + (vNow - vPrev) * 0.2;
+                        }
+                    });
+                }
+
                 const newCompVals = {};
+                const newNpnStates = {};
+                const newlyBrokenNpns = [];
                 components.forEach(c => {
                     if (c.type === COMP_TYPES.LED || c.type === COMP_TYPES.DIODE) {
                         const nA = terminalToNet.get(getTermKey(c.id, 'anode'));
                         const nC = terminalToNet.get(getTermKey(c.id, 'cathode'));
                         newCompVals[c.id] = (netVoltages[nA] || 0) - (netVoltages[nC] || 0);
+                    } else if (c.type === COMP_TYPES.CAPACITOR) {
+                        const n1 = terminalToNet.get(getTermKey(c.id, 't1'));
+                        const n2 = terminalToNet.get(getTermKey(c.id, 't2'));
+                        newCompVals[c.id] = capVoltagesRef.current[c.id] !== undefined ? capVoltagesRef.current[c.id] : ((netVoltages[n1] || 0) - (netVoltages[n2] || 0));
+                    } else if (c.type === COMP_TYPES.NPN) {
+                        const nB = terminalToNet.get(getTermKey(c.id, 'b'));
+                        const nC = terminalToNet.get(getTermKey(c.id, 'c'));
+                        const nE = terminalToNet.get(getTermKey(c.id, 'e'));
+                        const vBE = (netVoltages[nB] || 0) - (netVoltages[nE] || 0);
+                        const vCE = (netVoltages[nC] || 0) - (netVoltages[nE] || 0);
+                        newCompVals[c.id] = vCE;
+                        if (c.state) {
+                            newNpnStates[c.id] = 'Roto';
+                        } else if (vBE < (c.properties.vbe || 0.7) - 0.05) {
+                            newNpnStates[c.id] = 'Corte';
+                        } else {
+                            const iB = Math.max(0, (vBE - (c.properties.vbe || 0.7)) / 200);
+                            if (iB > 0.05) {
+                                newlyBrokenNpns.push(c.id);
+                                newNpnStates[c.id] = 'Roto';
+                            } else if (vCE <= 0.4) {
+                                newNpnStates[c.id] = 'Saturación';
+                            } else {
+                                newNpnStates[c.id] = 'Activa';
+                            }
+                        }
                     } else if (c.type !== COMP_TYPES.POTENTIOMETER && c.type !== COMP_TYPES.TOGGLE_SWITCH && c.type !== COMP_TYPES.SWITCH && c.type !== COMP_TYPES.CROSSOVER && c.type !== COMP_TYPES.TEXT) {
                         const n1 = terminalToNet.get(getTermKey(c.id, 't1'));
                         const n2 = terminalToNet.get(getTermKey(c.id, 't2'));
                         newCompVals[c.id] = (netVoltages[n1] || 0) - (netVoltages[n2] || 0);
                     }
                 });
+                setNpnStates(newNpnStates);
 
-                // Comprobamos si algún fusible intacto supera su corriente máxima para fundirlo
                 const newlyBlownFuses = [];
                 components.forEach(c => {
                     if (c.type === COMP_TYPES.FUSE && !c.state) {
@@ -1224,7 +1379,6 @@
                         if (i > maxI) newlyBlownFuses.push(c.id);
                     }
                 });
-                // Comprobamos si algún diodo rectificador supera su IF máx (1 A) o su VAKr máx (1000 V)
                 const newlyBrokenDiodes = [];
                 components.forEach(c => {
                     if (c.type === COMP_TYPES.DIODE && !c.state) {
@@ -1237,10 +1391,10 @@
                         if (iF > maxI || -vDir > maxVRev) newlyBrokenDiodes.push(c.id);
                     }
                 });
-                if (newlyBlownFuses.length > 0 || newlyBrokenDiodes.length > 0) {
+                if (newlyBlownFuses.length > 0 || newlyBrokenDiodes.length > 0 || newlyBrokenNpns.length > 0) {
                     playFuseBlowSound();
                     setComponents(prev => prev.map(c =>
-                        (newlyBlownFuses.includes(c.id) || newlyBrokenDiodes.includes(c.id)) ? { ...c, state: true } : c
+                        (newlyBlownFuses.includes(c.id) || newlyBrokenDiodes.includes(c.id) || newlyBrokenNpns.includes(c.id)) ? { ...c, state: true } : c
                     ));
                 }
 
@@ -1257,6 +1411,8 @@
                         const rL = c.properties.resistance || (c.type === COMP_TYPES.DIODE ? 0.01 : 1);
                         const vDir = newCompVals[c.id] || 0;
                         if (vDir > vF) current = (vDir - vF) / rL;
+                    } else if (c.type === COMP_TYPES.NPN) {
+                        if (newNpnStates[c.id] === 'Activa' || newNpnStates[c.id] === 'Saturación') current = 0.01;
                     } else if (c.type === COMP_TYPES.POTENTIOMETER) {
                         const R = Math.max(0.1, c.properties.resistance || 100);
                         const pos = c.properties.position !== undefined ? c.properties.position : 0.5;
@@ -1282,12 +1438,14 @@
                     }
                 });
 
+                // Si hay corriente en algún receptor, también marcamos los bornes de las baterías como activos
                 if (activeTerminals.size > 0) {
                     batteries.forEach(bat => {
                         activeTerminals.add(getTermKey(bat.id, 't1'));
                         activeTerminals.add(getTermKey(bat.id, 't2'));
                     });
 
+                    // 2. Construimos el grafo de cables + conexiones internas cerradas de interruptores
                     const adj = new Map();
                     const addEdge = (a, b, wireId = null) => {
                         if (!adj.has(a)) adj.set(a, []);
@@ -1300,6 +1458,7 @@
                         addEdge(getTermKey(w.startCompId, w.startTerm), getTermKey(w.endCompId, w.endTerm), w.id);
                     });
 
+                    // Incluir bornes que coinciden en la misma posición física de la cuadrícula
                     posMap.forEach(keys => {
                         if (keys.length > 1) {
                             for (let i = 1; i < keys.length; i++) {
@@ -1335,6 +1494,7 @@
                         }
                     });
 
+                    // 3. Poda de ramas muertas (callejones sin salida que no terminan en un borne activo)
                     const activeNodes = new Set(activeTerminals);
                     const removedEdges = new Set();
                     let pruned = true;
@@ -1353,11 +1513,92 @@
                         });
                     }
 
+                    // 4. Determinar sentido real de la corriente en cada cable activo
+                    const getWireFlowDir = (w) => {
+                        const sComp = components.find(c => c.id === w.startCompId);
+                        const eComp = components.find(c => c.id === w.endCompId);
+
+                        // Regla estricta en baterías: sale del '+' (t1) y entra al '-' (t2)
+                        if (sComp && sComp.type === COMP_TYPES.BATTERY) return w.startTerm === 't1' ? 1 : -1;
+                        if (eComp && eComp.type === COMP_TYPES.BATTERY) return w.endTerm === 't1' ? -1 : 1;
+
+                        // Regla en transistor NPN: por C y B entra corriente; por E sale corriente
+                        if (sComp && sComp.type === COMP_TYPES.NPN) {
+                            return w.startTerm === 'e' ? 1 : -1;
+                        }
+                        if (eComp && eComp.type === COMP_TYPES.NPN) {
+                            return w.endTerm === 'e' ? -1 : 1;
+                        }
+
+                        // Propagación desde el nodo de mayor potencial (o por distancia al '+' de la batería)
+                        const nStart = terminalToNet.get(getTermKey(w.startCompId, w.startTerm));
+                        const nEnd = terminalToNet.get(getTermKey(w.endCompId, w.endTerm));
+                        const vStart = nStart !== undefined ? (netVoltages[nStart] || 0) : 0;
+                        const vEnd = nEnd !== undefined ? (netVoltages[nEnd] || 0) : 0;
+                        if (Math.abs(vStart - vEnd) > 0.001) return vStart > vEnd ? 1 : -1;
+
+                        return 1;
+                    };
+
+                    // Calcular distancias BFS desde los '+' y '-' de las baterías para orientar cables equipotenciales
+                    const distFromPos = new Map();
+                    const queue = [];
+                    batteries.forEach(bat => {
+                        const kPos = getTermKey(bat.id, 't1');
+                        distFromPos.set(kPos, 0);
+                        queue.push(kPos);
+                    });
+                    let qIdx = 0;
+                    while (qIdx < queue.length) {
+                        const curr = queue[qIdx++];
+                        const d = distFromPos.get(curr);
+                        const neighbors = adj.get(curr) || [];
+                        neighbors.forEach(n => {
+                            if (removedEdges.has(`${curr}->${n.to}`)) return;
+                            if (!distFromPos.has(n.to)) {
+                                distFromPos.set(n.to, d + 1);
+                                queue.push(n.to);
+                            }
+                        });
+                    }
+
+                    const distFromNeg = new Map();
+                    const queueNeg = [];
+                    batteries.forEach(bat => {
+                        const kNeg = getTermKey(bat.id, 't2');
+                        distFromNeg.set(kNeg, 0);
+                        queueNeg.push(kNeg);
+                    });
+                    let qNegIdx = 0;
+                    while (qNegIdx < queueNeg.length) {
+                        const curr = queueNeg[qNegIdx++];
+                        const d = distFromNeg.get(curr);
+                        const neighbors = adj.get(curr) || [];
+                        neighbors.forEach(n => {
+                            if (removedEdges.has(`${curr}->${n.to}`)) return;
+                            if (!distFromNeg.has(n.to)) {
+                                distFromNeg.set(n.to, d + 1);
+                                queueNeg.push(n.to);
+                            }
+                        });
+                    }
+
                     wires.forEach(w => {
                         const a = getTermKey(w.startCompId, w.startTerm);
                         const b = getTermKey(w.endCompId, w.endTerm);
                         if (!removedEdges.has(`${a}->${b}`)) {
-                            newWireFlow[w.id] = true;
+                            let dir = getWireFlowDir(w);
+                            const daP = distFromPos.get(a);
+                            const dbP = distFromPos.get(b);
+                            const daN = distFromNeg.get(a);
+                            const dbN = distFromNeg.get(b);
+
+                            if (daP !== undefined && dbP !== undefined && daP !== dbP) {
+                                dir = daP < dbP ? 1 : -1;
+                            } else if (daN !== undefined && dbN !== undefined && daN !== dbN) {
+                                dir = daN > dbN ? 1 : -1;
+                            }
+                            newWireFlow[w.id] = dir;
                         }
                     });
                 }
@@ -1365,6 +1606,7 @@
                 setActiveNets(newWireFlow);
                 setCompVoltages(newCompVals);
             };
+            solveCircuitRef.current = solveCircuit;
 
             const updateComponentProperty = (id, key, value) => {
                 const newComps = components.map(c => c.id === id ? { ...c, properties: { ...c.properties, [key]: value } } : c);
@@ -1377,15 +1619,13 @@
             
             const clearCanvas = () => {
                 if (components.length === 0 && wires.length === 0) return;
-                setShowClearConfirm(true);
-            };
-
-            const confirmClearCanvas = () => {
-                updateCircuit([], []);
-                setSelectedCompId(null);
-                setDrawingWire(null);
-                setSelectedWireId(null);
-                setShowClearConfirm(false);
+                if (window.confirm("¿Seguro que quieres borrar todo el lienzo?")) {
+                    updateCircuit([], []);
+                    setSelectedCompId(null);
+                    setDrawingWire(null);
+                    setSelectedWireId(null);
+                    capVoltagesRef.current = {};
+                }
             };
 
             const handleDragStart = (e, type) => { e.dataTransfer.setData('componentType', type); };
@@ -1674,9 +1914,12 @@
                 const ow = template.w * SNAP;
                 const oh = template.h * SNAP;
                 let transformString = '';
-                if (comp.rotation === 90) transformString = `translate(${oh}, 0) rotate(90)`;
-                else if (comp.rotation === 180) transformString = `translate(${ow}, ${oh}) rotate(180)`;
-                else if (comp.rotation === 270) transformString = `translate(0, ${ow}) rotate(270)`;
+                const effectiveRotation = (comp.type === COMP_TYPES.LDR || comp.type === COMP_TYPES.NTC)
+                    ? (isVertical ? 90 : 0)
+                    : comp.rotation;
+                if (effectiveRotation === 90) transformString = `translate(${oh}, 0) rotate(90)`;
+                else if (effectiveRotation === 180) transformString = `translate(${ow}, ${oh}) rotate(180)`;
+                else if (effectiveRotation === 270) transformString = `translate(0, ${ow}) rotate(270)`;
                 const currentW = comp.width * SNAP;
                 const currentH = comp.height * SNAP;
 
@@ -1713,42 +1956,175 @@
                 };
 
                 const renderSensorSlider = () => {
-                    if (comp.type !== COMP_TYPES.LDR && comp.type !== COMP_TYPES.NTC) return null;
-                    const isLdr = comp.type === COMP_TYPES.LDR;
-                    const value = isLdr
-                        ? (comp.properties.light !== undefined ? comp.properties.light : 50)
-                        : (comp.properties.temp !== undefined ? comp.properties.temp : 25);
-                    const pos = Math.max(0, Math.min(1, value / 100));
-                    const rotation = comp.rotation;
-                    let sliderX = 0, sliderY = 0;
-                    if (rotation === 0) { sliderX = 15; sliderY = 62; }
-                    else if (rotation === 180) { sliderX = 15; sliderY = -36; }
-                    else if (rotation === 90) { sliderX = -46; sliderY = 42; }
-                    else if (rotation === 270) { sliderX = 56; sliderY = 42; }
-                    const handleX = sliderX + (pos * 30);
-                    const updateValue = (e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const x = e.clientX - rect.left;
-                        const newVal = Math.round(Math.max(0, Math.min(1, x / rect.width)) * 100);
-                        if (isLdr) {
-                            updateComponentProperties(comp.id, { light: newVal, resistance: calcLdrResistance(newVal) });
+                    if (comp.type === COMP_TYPES.LDR) {
+                        const val = comp.properties.light ?? 50;
+                        const pct = Math.max(0, Math.min(1, val / 100));
+
+                        if (isVertical) {
+                            const sliderX = -16;
+                            const sliderY = 8;
+                            const sliderW = 8;
+                            const sliderH = 44;
+                            const fillH = pct * sliderH;
+                            const fillY = sliderY + (sliderH - fillH);
+                            const startLdrVertDrag = (e) => {
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const top = rect.top + 2;
+                                const height = rect.height - 4;
+                                const applyVal = (clientY) => {
+                                    const y = Math.max(0, Math.min(1, (clientY - top) / height));
+                                    const nextVal = Math.round((1 - y) * 100);
+                                    updateComponentProperties(comp.id, { light: nextVal, resistance: calcLdrResistance(nextVal, comp.properties.darkResistance) });
+                                };
+                                applyVal(e.clientY);
+                                const onMove = (ev) => { ev.preventDefault(); applyVal(ev.clientY); };
+                                const onUp = () => {
+                                    window.removeEventListener('mousemove', onMove);
+                                    window.removeEventListener('mouseup', onUp);
+                                };
+                                window.addEventListener('mousemove', onMove);
+                                window.addEventListener('mouseup', onUp);
+                            };
+                            return React.createElement("g", { className: "pot-slider-group" },
+                                React.createElement("rect", { x: sliderX, y: sliderY, width: sliderW, height: sliderH, rx: "4", fill: "#e2e8f0", stroke: "#94a3b8", strokeWidth: "1", className: "pointer-events-none" }),
+                                fillH > 0 && React.createElement("rect", { x: sliderX + 1, y: fillY, width: sliderW - 2, height: fillH, rx: "3", fill: "#facc15", className: "pointer-events-none" }),
+                                React.createElement("circle", { cx: sliderX + sliderW / 2, cy: fillY, r: "4", fill: "#eab308", stroke: "#fff", strokeWidth: "1", className: "pointer-events-none" }),
+                                React.createElement("rect", { x: sliderX - 4, y: sliderY - 2, width: sliderW + 8, height: sliderH + 4, fill: "transparent", className: "cursor-ns-resize", onMouseDown: startLdrVertDrag }),
+                                React.createElement("text", { x: sliderX - 6, y: sliderY + sliderH / 2 + 3, textAnchor: "end", fontSize: "8", fill: "#666", className: "select-none pointer-events-none" }, `${val}%`)
+                            );
                         } else {
-                            updateComponentProperties(comp.id, { temp: newVal, resistance: calcNtcResistance(newVal) });
+                            const sliderX = 8;
+                            const sliderY = currentH + 8;
+                            const sliderW = 44;
+                            const sliderH = 8;
+                            const fillW = pct * sliderW;
+                            const startLdrHorizDrag = (e) => {
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const left = rect.left + 2;
+                                const width = rect.width - 4;
+                                const applyVal = (clientX) => {
+                                    const x = Math.max(0, Math.min(1, (clientX - left) / width));
+                                    const nextVal = Math.round(x * 100);
+                                    updateComponentProperties(comp.id, { light: nextVal, resistance: calcLdrResistance(nextVal, comp.properties.darkResistance) });
+                                };
+                                applyVal(e.clientX);
+                                const onMove = (ev) => { ev.preventDefault(); applyVal(ev.clientX); };
+                                const onUp = () => {
+                                    window.removeEventListener('mousemove', onMove);
+                                    window.removeEventListener('mouseup', onUp);
+                                };
+                                window.addEventListener('mousemove', onMove);
+                                window.addEventListener('mouseup', onUp);
+                            };
+                            return React.createElement("g", { className: "pot-slider-group" },
+                                React.createElement("rect", { x: sliderX, y: sliderY, width: sliderW, height: sliderH, rx: "4", fill: "#e2e8f0", stroke: "#94a3b8", strokeWidth: "1", className: "pointer-events-none" }),
+                                fillW > 0 && React.createElement("rect", { x: sliderX, y: sliderY + 1, width: fillW, height: sliderH - 2, rx: "3", fill: "#facc15", className: "pointer-events-none" }),
+                                React.createElement("circle", { cx: sliderX + fillW, cy: sliderY + sliderH / 2, r: "4", fill: "#eab308", stroke: "#fff", strokeWidth: "1", className: "pointer-events-none" }),
+                                React.createElement("rect", { x: sliderX - 2, y: sliderY - 4, width: sliderW + 4, height: sliderH + 8, fill: "transparent", className: "cursor-ew-resize", onMouseDown: startLdrHorizDrag }),
+                                React.createElement("text", { x: sliderX + sliderW / 2, y: sliderY + 19, textAnchor: "middle", fontSize: "8", fill: "#666", className: "select-none pointer-events-none" }, `${val}% luz`)
+                            );
                         }
-                    };
-                    const handleMouseDown = (e) => {
-                        e.stopPropagation();
-                        updateValue(e);
-                    };
-                    const handleMouseMoveSlider = (e) => {
-                        if (e.buttons !== 1) return;
-                        e.stopPropagation();
-                        updateValue(e);
-                    };
-                    return React.createElement("g", { className: "pot-slider-group" },
-                        React.createElement("rect", { x: sliderX, y: sliderY, width: "30", height: "8", rx: "4", fill: "#e2e8f0", stroke: "#94a3b8", strokeWidth: "1", className: "cursor-ew-resize", onMouseDown: handleMouseDown, onMouseMove: handleMouseMoveSlider }),
-                        React.createElement("circle", { cx: handleX, cy: sliderY + 4, r: "3", fill: isLdr ? "#eab308" : "#0284c7", stroke: "none", className: "pointer-events-none" }),
-                        React.createElement("text", { x: sliderX + 15, y: sliderY + 18, textAnchor: "middle", fontSize: "8", fill: isLdr ? "#CA8A04" : "#0284C7", className: "select-none pointer-events-none" }, isLdr ? `${value}% luz` : `${value} °C`)
+                    }
+
+                    if (comp.type !== COMP_TYPES.NTC) return null;
+                    const val = comp.properties.temperature ?? 25;
+                    const min = -10;
+                    const max = 120;
+                    const pct = Math.max(0, Math.min(1, (val - min) / (max - min)));
+
+                    if (isVertical) {
+                        const sliderX = -16;
+                        const sliderY = 8;
+                        const sliderW = 8;
+                        const sliderH = 44;
+                        const fillH = pct * sliderH;
+                        const fillY = sliderY + (sliderH - fillH);
+                        const startNtcVertDrag = (e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const top = rect.top + 2;
+                            const height = rect.height - 4;
+                            const applyVal = (clientY) => {
+                                const y = Math.max(0, Math.min(1, (clientY - top) / height));
+                                const nextVal = Math.round(min + (1 - y) * (max - min));
+                                updateComponentProperties(comp.id, { temperature: nextVal, resistance: calcNtcResistance(nextVal, comp.properties.nominalResistance) });
+                            };
+                            applyVal(e.clientY);
+                            const onMove = (ev) => { ev.preventDefault(); applyVal(ev.clientY); };
+                            const onUp = () => {
+                                window.removeEventListener('mousemove', onMove);
+                                window.removeEventListener('mouseup', onUp);
+                            };
+                            window.addEventListener('mousemove', onMove);
+                            window.addEventListener('mouseup', onUp);
+                        };
+                        return React.createElement("g", { className: "pot-slider-group" },
+                            React.createElement("rect", { x: sliderX, y: sliderY, width: sliderW, height: sliderH, rx: "4", fill: "#e2e8f0", stroke: "#94a3b8", strokeWidth: "1", className: "pointer-events-none" }),
+                            fillH > 0 && React.createElement("rect", { x: sliderX + 1, y: fillY, width: sliderW - 2, height: fillH, rx: "3", fill: "#ef4444", className: "pointer-events-none" }),
+                            React.createElement("circle", { cx: sliderX + sliderW / 2, cy: sliderY + sliderH - 1, r: "4.5", fill: "#ef4444", stroke: "#fff", strokeWidth: "1", className: "pointer-events-none" }),
+                            React.createElement("circle", { cx: sliderX + sliderW / 2, cy: fillY, r: "3.5", fill: "#dc2626", stroke: "#fff", strokeWidth: "1", className: "pointer-events-none" }),
+                            React.createElement("rect", { x: sliderX - 4, y: sliderY - 2, width: sliderW + 8, height: sliderH + 6, fill: "transparent", className: "cursor-ns-resize", onMouseDown: startNtcVertDrag }),
+                            React.createElement("text", { x: sliderX - 6, y: sliderY + sliderH / 2 + 3, textAnchor: "end", fontSize: "8", fill: "#666", className: "select-none pointer-events-none" }, `${val}°C`)
+                        );
+                    } else {
+                        const sliderX = 8;
+                        const sliderY = currentH + 8;
+                        const sliderW = 44;
+                        const sliderH = 8;
+                        const fillW = pct * sliderW;
+                        const startNtcHorizDrag = (e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const left = rect.left + 2;
+                            const width = rect.width - 4;
+                            const applyVal = (clientX) => {
+                                const x = Math.max(0, Math.min(1, (clientX - left) / width));
+                                const nextVal = Math.round(min + x * (max - min));
+                                updateComponentProperties(comp.id, { temperature: nextVal, resistance: calcNtcResistance(nextVal, comp.properties.nominalResistance) });
+                            };
+                            applyVal(e.clientX);
+                            const onMove = (ev) => { ev.preventDefault(); applyVal(ev.clientX); };
+                            const onUp = () => {
+                                window.removeEventListener('mousemove', onMove);
+                                window.removeEventListener('mouseup', onUp);
+                            };
+                            window.addEventListener('mousemove', onMove);
+                            window.addEventListener('mouseup', onUp);
+                        };
+                        return React.createElement("g", { className: "pot-slider-group" },
+                            React.createElement("rect", { x: sliderX, y: sliderY, width: sliderW, height: sliderH, rx: "4", fill: "#e2e8f0", stroke: "#94a3b8", strokeWidth: "1", className: "pointer-events-none" }),
+                            fillW > 0 && React.createElement("rect", { x: sliderX, y: sliderY + 1, width: fillW, height: sliderH - 2, rx: "3", fill: "#ef4444", className: "pointer-events-none" }),
+                            React.createElement("circle", { cx: sliderX + 1, cy: sliderY + sliderH / 2, r: "4.5", fill: "#ef4444", stroke: "#fff", strokeWidth: "1", className: "pointer-events-none" }),
+                            React.createElement("circle", { cx: sliderX + fillW, cy: sliderY + sliderH / 2, r: "3.5", fill: "#dc2626", stroke: "#fff", strokeWidth: "1", className: "pointer-events-none" }),
+                            React.createElement("rect", { x: sliderX - 4, y: sliderY - 4, width: sliderW + 6, height: sliderH + 8, fill: "transparent", className: "cursor-ew-resize", onMouseDown: startNtcHorizDrag }),
+                            React.createElement("text", { x: sliderX + sliderW / 2, y: sliderY + 19, textAnchor: "middle", fontSize: "8", fill: "#666", className: "select-none pointer-events-none" }, `${val}°C`)
+                        );
+                    }
+                };
+
+                const renderNpnLabels = () => {
+                    if (comp.type !== COMP_TYPES.NPN) return null;
+                    const st = npnStates[comp.id] || 'Corte';
+                    const stColor = st === 'Roto' ? '#DC2626' : (st === 'Saturación' ? '#16A34A' : (st === 'Activa' ? '#D97706' : '#64748B'));
+                    let ax = 36, ay = 37, anchor = 'start';
+                    if (comp.rotation === 90) { ax = 40; ay = 38; anchor = 'middle'; }
+                    else if (comp.rotation === 180) { ax = 24; ay = 37; anchor = 'end'; }
+                    else if (comp.rotation === 270) { ax = 40; ay = 18; anchor = 'middle'; }
+
+                    const bPos = getTerminalPos(comp.id, 'b');
+                    const cPos = getTerminalPos(comp.id, 'c');
+                    const ePos = getTerminalPos(comp.id, 'e');
+                    const rel = (p) => ({ x: p.x - comp.x, y: p.y - comp.y });
+                    const bR = rel(bPos), cR = rel(cPos), eR = rel(ePos);
+
+                    return React.createElement(React.Fragment, null,
+                        React.createElement("text", { x: ax, y: ay, textAnchor: anchor, fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                        React.createElement("text", { x: ax, y: ay + 12, textAnchor: anchor, fontSize: "9", fontWeight: "bold", fill: stColor, className: "pointer-events-none select-none sim-visible" }, st),
+                        React.createElement("text", { x: bR.x + (comp.rotation === 0 ? 12 : (comp.rotation === 180 ? -12 : 0)), y: bR.y + (comp.rotation === 90 ? 12 : (comp.rotation === 270 ? -6 : -4)), textAnchor: "middle", fontSize: "9", fill: "#666", className: "pointer-events-none select-none" }, "B"),
+                        React.createElement("text", { x: cR.x + (comp.rotation === 0 ? 9 : (comp.rotation === 180 ? -9 : -8)), y: cR.y + (comp.rotation === 0 ? 14 : (comp.rotation === 180 ? -6 : -5)), textAnchor: "middle", fontSize: "9", fill: "#666", className: "pointer-events-none select-none" }, "C"),
+                        React.createElement("text", { x: eR.x + (comp.rotation === 0 ? 9 : (comp.rotation === 180 ? -9 : 8)), y: eR.y + (comp.rotation === 0 ? -6 : (comp.rotation === 180 ? 14 : -5)), textAnchor: "middle", fontSize: "9", fill: "#666", className: "pointer-events-none select-none" }, "E")
                     );
                 };
 
@@ -1760,13 +2136,16 @@
                     ),
                     renderPotSlider(),
                     renderSensorSlider(),
+                    renderNpnLabels(),
                     
-                    comp.type === COMP_TYPES.RESISTOR && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
-                    comp.type === COMP_TYPES.RESISTOR && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) + 8 : currentH + 4, textAnchor: isVertical ? "end" : "middle", fontSize: "10", fill: "#666", className: "pointer-events-none select-none" }, getResistorLabel(comp.properties)),
-                    comp.type === COMP_TYPES.LDR && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
-                    comp.type === COMP_TYPES.LDR && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) + 8 : currentH + 14, textAnchor: isVertical ? "end" : "middle", fontSize: "10", fill: "#666", className: "pointer-events-none select-none" }, `${formatOhms(comp.properties.resistance)}`),
-                    comp.type === COMP_TYPES.NTC && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
-                    comp.type === COMP_TYPES.NTC && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) + 8 : currentH + 14, textAnchor: isVertical ? "end" : "middle", fontSize: "10", fill: "#666", className: "pointer-events-none select-none" }, `${formatOhms(comp.properties.resistance)}`),
+                    comp.type === COMP_TYPES.RESISTOR && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -10, textAnchor: isVertical ? "start" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                    comp.type === COMP_TYPES.RESISTOR && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) + 8 : currentH + 4, textAnchor: isVertical ? "start" : "middle", fontSize: "10", fill: "#666", className: "pointer-events-none select-none" }, getResistorLabel(comp.properties)),
+                    comp.type === COMP_TYPES.LDR && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -14, textAnchor: isVertical ? "start" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                    comp.type === COMP_TYPES.LDR && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) + 8 : -2, textAnchor: isVertical ? "start" : "middle", fontSize: "10", fill: "#666", className: "pointer-events-none select-none" }, formatOhms(comp.properties.resistance || 10000)),
+                    comp.type === COMP_TYPES.NTC && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -14, textAnchor: isVertical ? "start" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                    comp.type === COMP_TYPES.NTC && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) + 8 : -2, textAnchor: isVertical ? "start" : "middle", fontSize: "10", fill: "#666", className: "pointer-events-none select-none" }, formatOhms(comp.properties.resistance || 10000)),
+                    comp.type === COMP_TYPES.CAPACITOR && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -10, textAnchor: isVertical ? "start" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                    comp.type === COMP_TYPES.CAPACITOR && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) + 8 : currentH + 4, textAnchor: isVertical ? "start" : "middle", fontSize: "9", fill: "#2563EB", className: "pointer-events-none select-none sim-visible" }, `${(compVoltages[comp.id] || 0).toFixed(2)} V`),
                     comp.type === COMP_TYPES.POTENTIOMETER && React.createElement("text", { x: (comp.rotation === 180) ? currentW / 2 : (comp.rotation === 90 ? -4 : (comp.rotation === 270 ? 64 : currentW / 2)), y: (comp.rotation === 180) ? -10 : (isVertical ? 10 : -10), textAnchor: (isVertical && comp.rotation === 90) ? "end" : (isVertical && comp.rotation === 270 ? "start" : "middle"), fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
                     comp.type === COMP_TYPES.POTENTIOMETER && React.createElement("text", { x: (comp.rotation === 180) ? currentW / 2 : (comp.rotation === 90 ? -4 : (comp.rotation === 270 ? 64 : currentW / 2)), y: (comp.rotation === 180) ? -25 : (isVertical ? 25 : 64), textAnchor: (isVertical && comp.rotation === 90) ? "end" : (isVertical && comp.rotation === 270 ? "start" : "middle"), fontSize: "10", fill: "#666", className: "pointer-events-none select-none" }, getResistorLabel(comp.properties)),
                     comp.type === COMP_TYPES.BATTERY && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) - 6 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
@@ -1777,21 +2156,15 @@
                         React.createElement("g", { transform: `translate(${currentW / 2}, ${currentH / 2})` },
                             React.createElement("polygon", { points: "0,-12 3,-4 11,-4 5,2 7,10 0,5 -7,10 -5,2 -11,-4 -3,-4", fill: "#EF4444", stroke: "#FCD34D", strokeWidth: "1.5", style: { animation: "pulse-star 0.45s infinite" } })
                         ),
-                        React.createElement("text", {
-                            x: isVertical ? -10 : currentW / 2,
-                            y: isVertical ? (currentH / 2) + 20 : currentH + 16,
-                            textAnchor: isVertical ? "end" : "middle",
-                            fontSize: "9",
-                            fontWeight: "bold",
-                            fill: "#DC2626"
-                        }, "Cortocircuito")
+                        React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? (currentH / 2) + 20 : currentH + 16, textAnchor: isVertical ? "end" : "middle", fontSize: "9", fontWeight: "bold", fill: "#DC2626" }, "Cortocircuito")
                     ),
-                    comp.type === COMP_TYPES.LED && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? currentH / 2 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                    comp.type === COMP_TYPES.LED && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? currentH / 2 : -10, textAnchor: isVertical ? "start" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                    comp.type === COMP_TYPES.BULB && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? currentH / 2 : -10, textAnchor: isVertical ? "start" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
                     comp.type === COMP_TYPES.DIODE && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? currentH / 2 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
-                    (comp.type === COMP_TYPES.VOLTMETER || comp.type === COMP_TYPES.AMMETER) && React.createElement("text", { x: isVertical ? -55 : currentW / 2, y: isVertical ? 0 : -10, textAnchor: "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias || (comp.type === COMP_TYPES.VOLTMETER ? "V" : "A")),
-                    comp.type === COMP_TYPES.VOLTMETER && React.createElement("g", { transform: !isVertical ? `translate(${currentW / 2 - 21}, ${currentH + 8})` : `translate(${-55 - 21}, ${15})`, style: { pointerEvents: 'none' }, className: "sim-display" }, React.createElement("g", null, React.createElement("rect", { x: "0", y: "0", width: "42", height: "16", rx: "2", fill: "white", stroke: "black", strokeWidth: "1" }), React.createElement("text", { x: "21", y: "11", textAnchor: "middle", fontSize: "10", fontFamily: "monospace", fill: "black", fontWeight: "bold" }, (compVoltages[comp.id] || 0).toFixed(2) + "V"), !isVertical ? React.createElement("path", { d: "M 21 -8 L 21 0", stroke: "#94a3b8", strokeWidth: "1" }) : React.createElement("path", { d: "M 42 8 L 72 8", stroke: "#94a3b8", strokeWidth: "1" }))),
-                    comp.type === COMP_TYPES.AMMETER && React.createElement("g", { transform: !isVertical ? `translate(${currentW / 2 - 28}, ${currentH + 8})` : `translate(${-66 - 20}, ${15})`, style: { pointerEvents: 'none' }, className: "sim-display" }, React.createElement("g", null, React.createElement("rect", { x: "0", y: "0", width: "56", height: "16", rx: "2", fill: "white", stroke: "black", strokeWidth: "1" }), React.createElement("text", { x: "28", y: "11", textAnchor: "middle", fontSize: "10", fontFamily: "monospace", fill: "black", fontWeight: "bold" }, (() => { const r = comp.properties.resistance || 0.001; const v = compVoltages[comp.id] || 0; const i = v / r; if (Math.abs(i) < 1) return (i * 1000).toFixed(1) + "mA"; return i.toFixed(2) + "A"; })()), !isVertical ? React.createElement("path", { d: "M 28 -8 L 28 0", stroke: "#94a3b8", strokeWidth: "1" }) : React.createElement("path", { d: "M 56 8 L 86 8", stroke: "#94a3b8", strokeWidth: "1" }))),
-                    ![COMP_TYPES.RESISTOR, COMP_TYPES.LDR, COMP_TYPES.NTC, COMP_TYPES.POTENTIOMETER, COMP_TYPES.BATTERY, COMP_TYPES.FUSE, COMP_TYPES.LED, COMP_TYPES.DIODE, COMP_TYPES.VOLTMETER, COMP_TYPES.AMMETER, COMP_TYPES.TEXT].includes(comp.type) && comp.properties?.alias && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? currentH / 2 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
+                    (comp.type === COMP_TYPES.VOLTMETER || comp.type === COMP_TYPES.AMMETER) && React.createElement("text", { x: isVertical ? currentW + 10 : currentW / 2, y: isVertical ? (currentH / 2) - 10 : -10, textAnchor: isVertical ? "start" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias || (comp.type === COMP_TYPES.VOLTMETER ? "V" : "A")),
+                    comp.type === COMP_TYPES.VOLTMETER && React.createElement("g", { transform: !isVertical ? `translate(${currentW / 2 - 21}, ${currentH + 8})` : `translate(${currentW + 10}, ${currentH / 2 - 2})`, style: { pointerEvents: 'none' }, className: "sim-display" }, React.createElement("g", null, React.createElement("rect", { x: "0", y: "0", width: "42", height: "16", rx: "2", fill: "white", stroke: "black", strokeWidth: "1" }), React.createElement("text", { x: "21", y: "11", textAnchor: "middle", fontSize: "10", fontFamily: "monospace", fill: "black", fontWeight: "bold" }, (compVoltages[comp.id] || 0).toFixed(2) + "V"), !isVertical ? React.createElement("path", { d: "M 21 -8 L 21 0", stroke: "#94a3b8", strokeWidth: "1" }) : React.createElement("path", { d: "M -10 8 L 0 8", stroke: "#94a3b8", strokeWidth: "1" }))),
+                    comp.type === COMP_TYPES.AMMETER && React.createElement("g", { transform: !isVertical ? `translate(${currentW / 2 - 28}, ${currentH + 8})` : `translate(${currentW + 10}, ${currentH / 2 - 2})`, style: { pointerEvents: 'none' }, className: "sim-display" }, React.createElement("g", null, React.createElement("rect", { x: "0", y: "0", width: "56", height: "16", rx: "2", fill: "white", stroke: "black", strokeWidth: "1" }), React.createElement("text", { x: "28", y: "11", textAnchor: "middle", fontSize: "10", fontFamily: "monospace", fill: "black", fontWeight: "bold" }, (() => { const r = comp.properties.resistance || 0.001; const v = compVoltages[comp.id] || 0; const i = v / r; if (Math.abs(i) < 1) return (i * 1000).toFixed(1) + "mA"; return i.toFixed(2) + "A"; })()), !isVertical ? React.createElement("path", { d: "M 28 -8 L 28 0", stroke: "#94a3b8", strokeWidth: "1" }) : React.createElement("path", { d: "M -10 8 L 0 8", stroke: "#94a3b8", strokeWidth: "1" }))),
+                    ![COMP_TYPES.RESISTOR, COMP_TYPES.LDR, COMP_TYPES.NTC, COMP_TYPES.CAPACITOR, COMP_TYPES.NPN, COMP_TYPES.POTENTIOMETER, COMP_TYPES.BATTERY, COMP_TYPES.FUSE, COMP_TYPES.LED, COMP_TYPES.BULB, COMP_TYPES.DIODE, COMP_TYPES.VOLTMETER, COMP_TYPES.AMMETER, COMP_TYPES.TEXT].includes(comp.type) && comp.properties?.alias && React.createElement("text", { x: isVertical ? -10 : currentW / 2, y: isVertical ? currentH / 2 : -10, textAnchor: isVertical ? "end" : "middle", fontSize: "12", fontWeight: "bold", fill: "#333", className: "pointer-events-none select-none" }, comp.properties.alias),
 
                     isSelected && React.createElement("g", { transform: `translate(0, -25)` },
                         React.createElement("g", { transform: "translate(0, 0)", className: "cursor-pointer hover:opacity-80", role: "button", "aria-label": "Eliminar componente", onClick: (e) => { e.stopPropagation(); removeComponent(comp.id); }, onMouseDown: (e) => e.stopPropagation() },
@@ -1814,6 +2187,38 @@
                     })
                 );
             };
+
+            const CHANGELOG = [
+                {
+                    ver: '4.0',
+                    date: '31 dic 2026',
+                    items: [
+                        'Nuevo transistor NPN (ref. BC547) sin círculo exterior, con terminales C/E verticales y transición suave en la simulación para evitar oscilaciones.',
+                        'Etiquetas B, C y E siempre derechas en cualquier rotación y estado (Corte / Activa / Saturación / Roto) alineado con el alias.',
+                        'Nuevos componentes: LDR, NTC y Condensador con simulación básica de carga/descarga.',
+                        'LDR mejorada: dos orientaciones efectivas (horizontal y vertical), barra amarilla de luz con arrastre global hasta 0%-100%, valor por defecto de 10 MΩ en oscuridad y configuración desde el panel inferior.',
+                        'NTC mejorada: dos orientaciones efectivas (horizontal y vertical), termómetro rojo de -10 °C a 120 °C con arrastre global, resistencia nominal configurable a 25 °C (10 kΩ por defecto) y control desde el panel inferior.',
+                        'Ajuste de brillo del LED: comienza a iluminarse a partir de 5 mA y alcanza su brillo máximo en 10 mA.',
+                        'Icono de eliminar cable colocado siempre en el tramo recto más largo para no crear nodos por error.',
+                        'Etiquetas de Resistencia, Bombilla, LED, Condensador, Voltímetro y Amperímetro alineadas a la derecha en vertical.'
+                    ]
+                },
+                {
+                    ver: '3.4',
+                    date: '29 dic 2026',
+                    items: ['Añadido diodo rectificador (1N4007), fusible y detección de cortocircuitos en fuentes CC.']
+                },
+                {
+                    ver: '3.2',
+                    date: '2026',
+                    items: ['Mejoras de accesibilidad, atajos de teclado (0-8 colores de cable) y exportación PNG limpia.']
+                },
+                {
+                    ver: '3.1',
+                    date: '2026',
+                    items: ['Animación de flujo de corriente, llave de cruce y doble conmutador.']
+                }
+            ];
 
             return React.createElement("div", { className: "flex flex-col h-screen bg-gray-100 font-sans select-none overflow-hidden" },
                 React.createElement("div", { className: "bg-white border-b border-gray-300 p-2 flex items-center gap-3 z-20 shadow-sm" },
@@ -1895,12 +2300,18 @@
                                     
                                     let midPt = null;
                                     if (isSelected) {
-                                        const pts = [p1, ...(wire.waypoints || []), p2];
-                                        if (pts.length === 2) {
-                                            midPt = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-                                        } else {
-                                            midPt = pts[Math.floor(pts.length / 2)];
+                                        const pts = getWirePoints(wire);
+                                        let bestLen = -1;
+                                        for (let i = 0; i < pts.length - 1; i++) {
+                                            const a = pts[i];
+                                            const b = pts[i + 1];
+                                            const len = Math.hypot(b.x - a.x, b.y - a.y);
+                                            if (len > bestLen) {
+                                                bestLen = len;
+                                                midPt = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                                            }
                                         }
+                                        if (!midPt) midPt = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
                                     }
 
                                     return React.createElement("g", { key: wire.id },
@@ -1909,7 +2320,7 @@
                                         showCurrentFlow && activeNets[wire.id] && React.createElement("path", {
                                             d: d, fill: "none", stroke: "#F59E0B", strokeWidth: "2.5",
                                             strokeDasharray: "4, 12", strokeLinecap: "round",
-                                            className: "current-flow-anim pointer-events-none sim-visible"
+                                            className: `${activeNets[wire.id] === -1 ? 'current-flow-anim-rev' : 'current-flow-anim'} pointer-events-none sim-visible`
                                         }),
                                         React.createElement("path", { 
                                             d: d, fill: "none", stroke: "transparent", strokeWidth: "14", 
@@ -1917,15 +2328,6 @@
                                             onMouseDown: (e) => handleMouseDownWire(e, wire), 
                                             onClick: (e) => handleWireClick(e, wire.id) 
                                         }, React.createElement("title", null, drawingWire ? "Click para conectar aquí y crear un nodo" : "Click para cambiar color o eliminar")),
-                                        
-                                        isSelected && midPt && React.createElement("g", { 
-                                            transform: `translate(${midPt.x - 12}, ${midPt.y - 12})`, 
-                                            className: "cursor-pointer hover:opacity-80 z-50 sim-visible", 
-                                            role: "button",
-                                            "aria-label": "Eliminar cable",
-                                            onClick: (e) => { e.stopPropagation(); removeWire(wire.id); }, 
-                                            onMouseDown: (e) => e.stopPropagation() 
-                                        }, React.createElement("rect", { width: 24, height: 24, rx: 4, fill: "#FEF2F2", stroke: "#EF4444", strokeWidth: 1 }), React.createElement(Trash2, { size: 16, x: 4, y: 4, color: "#EF4444" })),
 
                                         getWireCorners(wire).map((corner, idx) =>
                                             React.createElement("circle", {
@@ -1938,7 +2340,16 @@
                                                 className: "cursor-crosshair hover:fill-blue-400/30 transition-colors",
                                                 onMouseDown: (e) => handleMouseDownWireCorner(e, wire, corner)
                                             })
-                                        )
+                                        ),
+
+                                        isSelected && midPt && React.createElement("g", { 
+                                            transform: `translate(${midPt.x - 12}, ${midPt.y - 12})`, 
+                                            className: "cursor-pointer hover:opacity-80 z-50 sim-visible", 
+                                            role: "button",
+                                            "aria-label": "Eliminar cable",
+                                            onClick: (e) => { e.stopPropagation(); removeWire(wire.id); }, 
+                                            onMouseDown: (e) => e.stopPropagation() 
+                                        }, React.createElement("rect", { width: 24, height: 24, rx: 4, fill: "#FEF2F2", stroke: "#EF4444", strokeWidth: 1 }), React.createElement(Trash2, { size: 16, x: 4, y: 4, color: "#EF4444" }))
                                     );
                                 }),
                                 
@@ -1986,48 +2397,6 @@
                                                     React.createElement("span", null, "48V")
                                                 )
                                             )
-                                        ) : selectedComponent.type === COMP_TYPES.LDR ? (
-                                            React.createElement("div", { className: "flex flex-col gap-1" },
-                                                React.createElement("div", { className: "flex justify-between text-xs text-gray-600" },
-                                                    React.createElement("span", null, "Luz:"),
-                                                    React.createElement("span", { className: "font-bold text-yellow-700" }, `${selectedComponent.properties.light !== undefined ? selectedComponent.properties.light : 50}% (${formatOhms(selectedComponent.properties.resistance)})`)
-                                                ),
-                                                React.createElement("input", {
-                                                    type: "range", min: "0", max: "100", step: "1",
-                                                    value: selectedComponent.properties.light !== undefined ? selectedComponent.properties.light : 50,
-                                                    "aria-label": "Nivel de luz en la LDR",
-                                                    onChange: (e) => {
-                                                        const l = parseInt(e.target.value, 10);
-                                                        updateComponentProperties(selectedComponent.id, { light: l, resistance: calcLdrResistance(l) });
-                                                    },
-                                                    className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-yellow-500"
-                                                }),
-                                                React.createElement("div", { className: "flex justify-between text-[10px] text-gray-500" },
-                                                    React.createElement("span", null, "0% (100 kΩ)"),
-                                                    React.createElement("span", null, "100% (100 Ω)")
-                                                )
-                                            )
-                                        ) : selectedComponent.type === COMP_TYPES.NTC ? (
-                                            React.createElement("div", { className: "flex flex-col gap-1" },
-                                                React.createElement("div", { className: "flex justify-between text-xs text-gray-600" },
-                                                    React.createElement("span", null, "Temperatura:"),
-                                                    React.createElement("span", { className: "font-bold text-sky-700" }, `${selectedComponent.properties.temp !== undefined ? selectedComponent.properties.temp : 25} °C (${formatOhms(selectedComponent.properties.resistance)})`)
-                                                ),
-                                                React.createElement("input", {
-                                                    type: "range", min: "0", max: "100", step: "1",
-                                                    value: selectedComponent.properties.temp !== undefined ? selectedComponent.properties.temp : 25,
-                                                    "aria-label": "Temperatura en la NTC",
-                                                    onChange: (e) => {
-                                                        const t = parseInt(e.target.value, 10);
-                                                        updateComponentProperties(selectedComponent.id, { temp: t, resistance: calcNtcResistance(t) });
-                                                    },
-                                                    className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-sky-600"
-                                                }),
-                                                React.createElement("div", { className: "flex justify-between text-[10px] text-gray-500" },
-                                                    React.createElement("span", null, "0 °C (~32 kΩ)"),
-                                                    React.createElement("span", null, "100 °C (~680 Ω)")
-                                                )
-                                            )
                                         ) : selectedComponent.type === COMP_TYPES.FUSE ? (
                                             React.createElement("div", { className: "flex flex-col gap-2" },
                                                 React.createElement("div", { className: "flex items-center justify-between" },
@@ -2041,6 +2410,140 @@
                                                     },
                                                     className: "w-full py-1.5 px-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-xs font-bold transition-colors"
                                                 }, "Reponer fusible")
+                                            )
+                                        ) : selectedComponent.type === COMP_TYPES.CAPACITOR ? (
+                                            React.createElement("div", { className: "flex flex-col gap-2" },
+                                                React.createElement("div", { className: "flex items-center justify-between" },
+                                                    React.createElement("span", { className: "text-sm" }, "Capacidad (µF):"),
+                                                    React.createElement("input", { type: "number", min: "1", max: "10000", step: "10", value: selectedComponent.properties.capacitance || 100, onChange: (e) => updateComponentProperty(selectedComponent.id, 'capacitance', Math.max(1, parseFloat(e.target.value) || 100)), className: "w-20 p-1 border rounded text-sm text-right" })
+                                                ),
+                                                React.createElement("button", {
+                                                    onClick: () => {
+                                                        capVoltagesRef.current[selectedComponent.id] = 0;
+                                                        setCompVoltages(prev => ({ ...prev, [selectedComponent.id]: 0 }));
+                                                    },
+                                                    className: "w-full py-1.5 px-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-xs font-bold transition-colors"
+                                                }, "Descargar condensador")
+                                            )
+                                        ) : selectedComponent.type === COMP_TYPES.NPN ? (
+                                            React.createElement("div", { className: "flex flex-col gap-1.5 mb-1" },
+                                                React.createElement("div", { className: "flex items-center justify-between" },
+                                                    React.createElement("span", { className: "text-sm" }, "Ganancia (β):"),
+                                                    React.createElement("input", { type: "number", min: "10", max: "500", step: "10", value: selectedComponent.properties.beta || 100, onChange: (e) => updateComponentProperty(selectedComponent.id, 'beta', Math.max(10, Math.min(500, parseInt(e.target.value) || 100))), className: "w-20 p-1 border rounded text-sm text-right" })
+                                                ),
+                                                React.createElement("div", { className: "flex items-center justify-between text-xs text-gray-500 pt-1 border-t border-gray-100" },
+                                                    React.createElement("span", null, "Ref. BC547:"),
+                                                    React.createElement("span", { className: "font-mono" }, `IC máx: ${(selectedComponent.properties.maxIc || 0.1) * 1000} mA`)
+                                                ),
+                                                selectedComponent.state && React.createElement("button", {
+                                                    onClick: () => {
+                                                        const newComps = components.map(c => c.id === selectedComponent.id ? { ...c, state: false } : c);
+                                                        updateCircuit(newComps, wires);
+                                                    },
+                                                    className: "w-full py-1.5 px-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-xs font-bold transition-colors"
+                                                }, "Reponer transistor")
+                                            )
+                                        ) : selectedComponent.type === COMP_TYPES.LDR ? (
+                                            React.createElement("div", { className: "flex flex-col gap-2" },
+                                                React.createElement("div", { className: "flex items-center justify-between" },
+                                                    React.createElement("span", { className: "text-sm" }, "R oscuridad (Ω):"),
+                                                    React.createElement("input", {
+                                                        type: "number", min: "100", max: "100000000", step: "100000",
+                                                        value: selectedComponent.properties.darkResistance || 10000000,
+                                                        "aria-label": "Resistencia en oscuridad total",
+                                                        onChange: (e) => {
+                                                            const nextDark = Math.max(100, parseFloat(e.target.value) || 10000000);
+                                                            const curLight = selectedComponent.properties.light ?? 50;
+                                                            updateComponentProperties(selectedComponent.id, {
+                                                                darkResistance: nextDark,
+                                                                resistance: calcLdrResistance(curLight, nextDark)
+                                                            });
+                                                        },
+                                                        className: "w-24 p-1 border rounded text-sm text-right"
+                                                    })
+                                                ),
+                                                React.createElement("div", { className: "flex flex-col gap-1 pt-1 border-t border-gray-100" },
+                                                    React.createElement("div", { className: "flex items-center justify-between" },
+                                                        React.createElement("span", { className: "text-sm" }, "Luz (%):"),
+                                                        React.createElement("input", {
+                                                            type: "number", min: "0", max: "100", step: "1",
+                                                            value: selectedComponent.properties.light ?? 50,
+                                                            "aria-label": "Porcentaje de luz en la LDR",
+                                                            onChange: (e) => {
+                                                                const nextLight = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+                                                                updateComponentProperties(selectedComponent.id, {
+                                                                    light: nextLight,
+                                                                    resistance: calcLdrResistance(nextLight, selectedComponent.properties.darkResistance)
+                                                                });
+                                                            },
+                                                            className: "w-16 p-1 border rounded text-sm text-right"
+                                                        })
+                                                    ),
+                                                    React.createElement("input", {
+                                                        type: "range", min: "0", max: "100", step: "1",
+                                                        value: selectedComponent.properties.light ?? 50,
+                                                        "aria-label": "Deslizador de luz de la LDR",
+                                                        onChange: (e) => {
+                                                            const nextLight = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+                                                            updateComponentProperties(selectedComponent.id, {
+                                                                light: nextLight,
+                                                                resistance: calcLdrResistance(nextLight, selectedComponent.properties.darkResistance)
+                                                            });
+                                                        },
+                                                        className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-yellow-400"
+                                                    })
+                                                )
+                                            )
+                                        ) : selectedComponent.type === COMP_TYPES.NTC ? (
+                                            React.createElement("div", { className: "flex flex-col gap-2" },
+                                                React.createElement("div", { className: "flex items-center justify-between" },
+                                                    React.createElement("span", { className: "text-sm" }, "R 25°C (Ω):"),
+                                                    React.createElement("input", {
+                                                        type: "number", min: "100", max: "1000000", step: "1000",
+                                                        value: selectedComponent.properties.nominalResistance || 10000,
+                                                        "aria-label": "Resistencia nominal de la NTC a 25 grados Celsius",
+                                                        onChange: (e) => {
+                                                            const nextNom = Math.max(100, parseFloat(e.target.value) || 10000);
+                                                            const curTemp = selectedComponent.properties.temperature ?? 25;
+                                                            updateComponentProperties(selectedComponent.id, {
+                                                                nominalResistance: nextNom,
+                                                                resistance: calcNtcResistance(curTemp, nextNom)
+                                                            });
+                                                        },
+                                                        className: "w-24 p-1 border rounded text-sm text-right"
+                                                    })
+                                                ),
+                                                React.createElement("div", { className: "flex flex-col gap-1 pt-1 border-t border-gray-100" },
+                                                    React.createElement("div", { className: "flex items-center justify-between" },
+                                                        React.createElement("span", { className: "text-sm" }, "Temperatura (°C):"),
+                                                        React.createElement("input", {
+                                                            type: "number", min: "-10", max: "120", step: "1",
+                                                            value: selectedComponent.properties.temperature ?? 25,
+                                                            "aria-label": "Temperatura en grados Celsius de la NTC",
+                                                            onChange: (e) => {
+                                                                const nextTemp = Math.max(-10, Math.min(120, parseInt(e.target.value, 10) || 0));
+                                                                updateComponentProperties(selectedComponent.id, {
+                                                                    temperature: nextTemp,
+                                                                    resistance: calcNtcResistance(nextTemp, selectedComponent.properties.nominalResistance)
+                                                                });
+                                                            },
+                                                            className: "w-16 p-1 border rounded text-sm text-right"
+                                                        })
+                                                    ),
+                                                    React.createElement("input", {
+                                                        type: "range", min: "-10", max: "120", step: "1",
+                                                        value: selectedComponent.properties.temperature ?? 25,
+                                                        "aria-label": "Deslizador de temperatura de la NTC",
+                                                        onChange: (e) => {
+                                                            const nextTemp = Math.max(-10, Math.min(120, parseInt(e.target.value, 10) || 0));
+                                                            updateComponentProperties(selectedComponent.id, {
+                                                                temperature: nextTemp,
+                                                                resistance: calcNtcResistance(nextTemp, selectedComponent.properties.nominalResistance)
+                                                            });
+                                                        },
+                                                        className: "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-red-500"
+                                                    })
+                                                )
                                             )
                                         ) : selectedComponent.type === COMP_TYPES.LED ? (
                                             React.createElement("div", { className: "flex items-center justify-between mb-2" },
@@ -2113,26 +2616,15 @@
                     )
                 ),
 
-                showClearConfirm && React.createElement("div", { className: "fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm", onClick: () => setShowClearConfirm(false) },
-                    React.createElement("div", { className: "bg-white rounded-xl shadow-2xl w-full max-w-sm p-5", onClick: e => e.stopPropagation() },
-                        React.createElement("h3", { className: "text-base font-bold text-gray-800 mb-2" }, "¿Borrar todo el lienzo?"),
-                        React.createElement("p", { className: "text-sm text-gray-600 mb-4" }, "Se eliminarán todos los componentes y cables del circuito actual."),
-                        React.createElement("div", { className: "flex justify-end gap-2" },
-                            React.createElement("button", { onClick: () => setShowClearConfirm(false), className: "px-3 py-1.5 rounded text-sm font-medium border border-gray-300 text-gray-700 hover:bg-gray-50" }, "Cancelar"),
-                            React.createElement("button", { onClick: confirmClearCanvas, className: "px-3 py-1.5 rounded text-sm font-medium bg-red-600 text-white hover:bg-red-700" }, "Borrar todo")
-                        )
-                    )
-                ),
-
-                showInfoModal && React.createElement("div", { className: "fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm", role: "dialog", "aria-modal": "true", "aria-labelledby": "info-modal-title", onClick: () => { setShowInfoModal(false); setShowChangelog(false); } },
+                showInfoModal && React.createElement("div", { className: "fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm", role: "dialog", "aria-modal": "true", "aria-labelledby": "info-modal-title", onClick: () => setShowInfoModal(false) },
                     React.createElement("div", { className: "bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 relative flex flex-col max-h-[90vh]", onClick: e => e.stopPropagation() },
-                        React.createElement("button", { onClick: () => { setShowInfoModal(false); setShowChangelog(false); }, "aria-label": "Cerrar ventana de información", className: "absolute top-4 right-4 text-gray-600 hover:text-gray-900 transition-colors" }, React.createElement(X, { size: 24 })),
+                        React.createElement("button", { onClick: () => setShowInfoModal(false), "aria-label": "Cerrar ventana de información", className: "absolute top-4 right-4 text-gray-600 hover:text-gray-900 transition-colors" }, React.createElement(X, { size: 24 })),
                         React.createElement("div", { className: "flex items-center justify-start gap-4 mb-5 flex-shrink-0" },
                             React.createElement("div", { className: "p-3 bg-yellow-50 rounded-full" }, React.createElement(Banana, { size: 32, className: "text-yellow-600 fill-yellow-400", "aria-hidden": "true" })),
                             React.createElement("div", { className: "text-left" },
                                 React.createElement("h2", { id: "info-modal-title", className: "text-2xl font-bold text-gray-800 mb-0 leading-tight" }, "Banana Plugs"),
                                 React.createElement("p", { className: "text-gray-600 text-sm font-medium" }, "Versión 4.0"),
-                                React.createElement("p", { className: "text-gray-600 text-xs" }, "Actualizado: 29 de diciembre de 2026")
+                                React.createElement("p", { className: "text-gray-600 text-xs" }, "Actualizado: 31 de diciembre de 2026")
                             )
                         ),
                         React.createElement("div", { className: "text-gray-700 text-sm leading-relaxed mb-5 text-left overflow-y-auto pr-2 modal-scroll flex-grow space-y-3" },
@@ -2145,6 +2637,27 @@
                             ),
                             React.createElement("p", null, "La aplicación web representa los elementos por su símbolo normalizado, lo que contribuye a la comprensión y aplicación de circuitos a partir de esquemas eléctricos convencionales. Es la forma en la que nos gusta hacerlo, sin sustituir al montaje real en aula-taller, costoso, frustrante en ocasiones, pero tan necesario para disfrutar del resultado del aprendizaje."),
                             React.createElement("p", null, "Es un homenaje al extinto Crocodile Clips, que tantos años nos ayudó en las clases, y también a mis compañeros Vicente Ferri y Javier Juan-Senabre, con los que tanto hemos aprendido, disfrutado y ayudado a aprender a nuestro alumnado en estos 25 años de camino compartido. Gracias ", React.createElement("span", { className: "text-red-500", "aria-hidden": "true" }, "♥"), "."),
+                            React.createElement("div", { className: "border border-gray-200 rounded-lg overflow-hidden" },
+                                React.createElement("div", { className: "bg-gray-50 px-3 py-1.5 text-xs font-bold text-gray-700 border-b border-gray-200" }, "Registro de cambios"),
+                                CHANGELOG.map(entry => {
+                                    const isOpen = openChangelogVer === entry.ver;
+                                    return React.createElement("div", { key: entry.ver, className: "border-b last:border-b-0 border-gray-100" },
+                                        React.createElement("button", {
+                                            onClick: () => setOpenChangelogVer(isOpen ? null : entry.ver),
+                                            className: "w-full px-3 py-1.5 flex items-center justify-between text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                        },
+                                            React.createElement("span", { className: "flex items-center gap-1" },
+                                                isOpen ? React.createElement(ChevronDown, { size: 14 }) : React.createElement(ChevronRight, { size: 14 }),
+                                                `v${entry.ver}`
+                                            ),
+                                            React.createElement("span", { className: "text-gray-400 font-normal" }, entry.date)
+                                        ),
+                                        isOpen && React.createElement("ul", { className: "px-6 pb-2 list-disc text-xs text-gray-600 space-y-1" },
+                                            entry.items.map((it, i) => React.createElement("li", { key: i }, it))
+                                        )
+                                    );
+                                })
+                            ),
                             React.createElement("div", { className: "border-t border-gray-200 pt-3 text-xs text-gray-600 space-y-2" },
                                 React.createElement("p", null,
                                     React.createElement("strong", { className: "text-gray-700" }, "Uso de IA: "),
@@ -2164,61 +2677,20 @@
                                     " (ISC)."
                                 ),
                                 React.createElement("p", null,
-                                    React.createElement("a", { href: "https://vibe-coding-educativo.github.io/vibe-responsable/es/vcer.html?r=recomendable&p=85&f=2026-12&v=3.3&t=Banana%20Plugs&u=https%3A%2F%2Fgithub.com%2Falbertogilsanz%2Fbananaplugs", target: "_blank", rel: "noopener noreferrer", className: "text-blue-600 underline hover:text-blue-800" }, "Evaluación VCER de la versión 3.3: Recomendable, diciembre de 2026")
-                                ),
-                                React.createElement("div", { className: "pt-1" },
-                                    React.createElement("button", {
-                                        onClick: () => setShowChangelog(prev => !prev),
-                                        className: "text-blue-600 hover:text-blue-800 underline font-medium text-xs"
-                                    }, showChangelog ? "Ocultar registro de cambios" : "Ver registro de cambios"),
-                                    showChangelog && React.createElement("div", { className: "mt-2 p-3 bg-gray-50 border border-gray-200 rounded-lg space-y-2.5 text-xs text-gray-700" },
-                                        React.createElement("div", null,
-                                            React.createElement("p", { className: "font-bold text-gray-800" }, "v4.0 (29/12/2026)"),
-                                            React.createElement("ul", { className: "list-disc list-inside space-y-0.5 mt-0.5" },
-                                                React.createElement("li", null, "Nuevos sensores LDR (fotorresistencia: 0% = 100 kΩ → 100% = 100 Ω) y NTC (termistor: 0 °C ≈ 32 kΩ, 25 °C = 10 kΩ, 100 °C ≈ 680 Ω) con lectura en vivo."),
-                                                React.createElement("li", null, "Slider inferior integrado en el lienzo para LDR (% luz) y NTC (°C), coherente con el potenciómetro y sincronizado con el panel inferior."),
-                                                React.createElement("li", null, "Nuevo Fusible bajo la Fuente CC con símbolo IEC, corriente máxima configurable (0.5 A por defecto), estado «Fundido» y botón para reponer."),
-                                                React.createElement("li", null, "Efecto de sonido breve de rotura electrónica (Web Audio API) al fundir el fusible o romper un diodo."),
-                                                React.createElement("li", null, "Nuevo Diodo rectificador (ref. 1N4007) con conducción unidireccional, etiquetas A/K y resistencia interna ajustada (0.01 Ω) para mantener VAK estable en 0.70 V."),
-                                                React.createElement("li", null, "Límites informativos no editables en el panel del diodo (IF máx: 1 A, VAKr máx: 1000 V), detección de rotura con icono de avería y botón para reponer."),
-                                                React.createElement("li", null, "Añadido este registro de cambios desplegable dentro de la ventana de información y eliminado el cartel amarillo de versión en la barra superior.")
-                                            )
-                                        ),
-                                        React.createElement("div", null,
-                                            React.createElement("p", { className: "font-bold text-gray-800" }, "v3.4 (diciembre de 2026)"),
-                                            React.createElement("ul", { className: "list-disc list-inside space-y-0.5 mt-0.5" },
-                                                React.createElement("li", null, "Incorporación de la evaluación VCER (Recomendable, 85/100) y declaración de uso de IA, privacidad y dependencias externas."),
-                                                React.createElement("li", null, "Corrección de errores y mejoras de estabilidad y accesibilidad en la interfaz."),
-                                                React.createElement("li", null, "Nodos automáticos al conectar cables con fusión y borrado inteligente, tensiones umbral realistas en LEDs e indicador de cortocircuito en la Fuente CC.")
-                                            )
-                                        ),
-                                        React.createElement("div", null,
-                                            React.createElement("p", { className: "font-bold text-gray-800" }, "v3.2 (16/05/2026)"),
-                                            React.createElement("ul", { className: "list-disc list-inside space-y-0.5 mt-0.5" },
-                                                React.createElement("li", null, "Botón de borrado flotante sobre el centro del cable seleccionado (oculto automáticamente al exportar imagen)."),
-                                                React.createElement("li", null, "Atajos de teclado 0-8 para cambiar al instante el color del cable seleccionado."),
-                                                React.createElement("li", null, "Reversión a rutas libres con puntos intermedios (waypoints) para esquivar componentes con flexibilidad."),
-                                                React.createElement("li", null, "Nuevo comportamiento realista del Zumbador: umbral bajado a 2 V, encendido y sonido progresivos (300–600 Hz entre 2 V y 12 V) y avería con icono de chispa a partir de 20 V."),
-                                                React.createElement("li", null, "Actualización de metadatos y limpieza de errores de sintaxis y duplicaciones (como updateWireColor).")
-                                            )
-                                        ),
-                                        React.createElement("div", null,
-                                            React.createElement("p", { className: "font-bold text-gray-800" }, "v3.1 (11/01/2025)"),
-                                            React.createElement("ul", { className: "list-disc list-inside space-y-0.5 mt-0.5" },
-                                                React.createElement("li", null, "Versión base con trazado ortogonal con puntos intermedios (waypoints)."),
-                                                React.createElement("li", null, "Configuración de cables (color y eliminación) desde el panel inferior."),
-                                                React.createElement("li", null, "Simulación binaria del Zumbador (activación a 6 V, tono fijo de 400 Hz y sin indicador de avería).")
-                                            )
-                                        )
-                                    )
+                                    React.createElement("a", { href: "https://vibe-coding-educativo.github.io/vibe-responsable/es/vcer.html?r=recomendable&p=90&f=2026-12&v=4.0&t=Banana%20Plugs&u=https%3A%2F%2Fgithub.com%2Falbertogilsanz%2Fbananaplugs", target: "_blank", rel: "noopener noreferrer", className: "text-blue-600 underline hover:text-blue-800" }, "Evaluación VCER de la versión 4.0: Recomendable (90 %), diciembre de 2026")
                                 )
                             )
                         ),
                         React.createElement("div", { className: "flex-shrink-0" },
                             React.createElement("hr", { className: "border-gray-200 mb-4" }),
-                            React.createElement("div", { className: "flex justify-between items-center text-sm" },
+                            React.createElement("div", { className: "flex flex-wrap justify-between items-center gap-3 text-sm" },
                                 React.createElement("span", { className: "font-semibold text-gray-700" }, "Alberto Gilsanz Mir"),
-                                React.createElement("div", { className: "flex gap-4" },
+                                React.createElement("div", { className: "flex flex-wrap items-center gap-3" },
+                                    React.createElement("a", {
+                                        href: "mailto:alberto.gilsanz+bananaplugs@escuelassj.com?subject=Feedback%20Banana%20Plugs%20v4.0",
+                                        className: "flex items-center gap-1.5 px-2.5 py-1 bg-yellow-50 hover:bg-yellow-100 text-yellow-800 border border-yellow-200 rounded-md transition-colors font-medium",
+                                        "aria-label": "Enviar feedback por correo electrónico"
+                                    }, React.createElement(Mail, { size: 15 }), React.createElement("span", null, "Feedback")),
                                     React.createElement("a", { href: "https://github.com/albertogilsanz/bananaplugs", target: "_blank", rel: "noopener noreferrer", className: "flex items-center gap-1.5 text-gray-700 hover:text-black transition-colors" }, React.createElement(Github, { size: 16 }), React.createElement("span", { className: "font-medium" }, "GitHub")),
                                     React.createElement("a", { href: "https://www.linkedin.com/in/albertogilsanz/", target: "_blank", rel: "noopener noreferrer", className: "flex items-center gap-1.5 text-blue-600 hover:text-blue-800 transition-colors" }, React.createElement(Linkedin, { size: 16 }), React.createElement("span", { className: "font-medium" }, "LinkedIn"))
                                 )
